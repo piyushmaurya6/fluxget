@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxGet — Multi-Stream Download Accelerator for Windows &amp; Chrome</title>
+  <meta name="description" content="Modern multi-connection download accelerator for Windows 10/11 with 8× dynamic segmentation, 6 themes, Chrome MV3 companion extension, and direct GitHub updates." />
+  <link rel="icon" href="images/hero-banner.png" />
+  <style>
+    :root {
+      --bg: #090A0F;
+      --bg-sidebar: #101219;
+      --surface: #141722;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.17);
+      --text-1: #F4F5F7;
+      --text-2: #9CA3B2;
+      --text-3: #687082;
+      --accent: #FF6B2C;
+      --accent-soft: rgba(255, 107, 44, 0.14);
+      --accent-glow: rgba(255, 107, 44, 0.36);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--text-1);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ambient {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 18% 8%, rgba(255, 107, 44, 0.15), transparent 44%),
+        radial-gradient(circle at 86% 24%, rgba(56, 189, 248, 0.10), transparent 42%);
+      z-index: 0;
+    }
+
+    .container {
+      width: min(1160px, 92vw);
+      margin: 0 auto;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Nav */
+    header.nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: rgba(9, 10, 15, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text-1);
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #090A0F;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 14px;
+    }
+
+    .nav-links a {
+      color: var(--text-2);
+      text-decoration: none;
+      font-weight: 500;
+      transition: color 150ms ease;
+    }
+
+    .nav-links a:hover { color: var(--text-1); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: 10px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 120ms ease, filter 150ms ease, border-color 150ms ease;
+    }
+
+    .btn:active { transform: scale(0.98); }
+
+    .btn-primary {
+      height: 44px;
+      padding: 0 22px;
+      background: var(--accent);
+      color: #090A0F;
+      box-shadow: 0 6px 26px var(--accent-glow);
+      font-size: 14.5px;
+    }
+
+    .btn-primary:hover { filter: brightness(1.08); }
+
+    .btn-ghost {
+      height: 44px;
+      padding: 0 20px;
+      background: rgba(255, 255, 255, 0.04);
+      border-color: var(--border-strong);
+      color: var(--text-1);
+      font-size: 14.5px;
+    }
+
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.08); }
+
+    /* Verified /reanimate hero entrance keyframes */
+    @keyframes fgFadeInUp {
+      0% { opacity: 0; transform: translateY(20px); }
+      100% { opacity: 1; transform: translateY(0px); }
+    }
+
+    @keyframes fgStaggerCard {
+      0% { opacity: 0; transform: translateY(50px) translateX(10px) scale(0.98); }
+      100% { opacity: 1; transform: translateY(0px) translateX(0px) scale(1); }
+    }
+
+    .hero {
+      padding: 76px 0 46px;
+      text-align: center;
+    }
+
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(255, 107, 44, 0.3);
+      color: #FF8752;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 20px;
+      animation: fgFadeInUp 700ms ease 0ms both;
+    }
+
+    .hero h1 {
+      font-size: clamp(40px, 6vw, 68px);
+      font-weight: 800;
+      line-height: 1.04;
+      letter-spacing: -0.04em;
+      max-width: 820px;
+      margin: 0 auto;
+      animation: fgFadeInUp 1000ms ease 60ms both;
+    }
+
+    .hero h1 span { color: var(--accent); }
+
+    .hero p.lead {
+      margin: 20px auto 0;
+      max-width: 620px;
+      font-size: 18.5px;
+      color: var(--text-2);
+      animation: fgFadeInUp 900ms ease 420ms both;
+    }
+
+    .hero-ctas {
+      margin-top: 30px;
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      animation: fgFadeInUp 800ms ease 620ms both;
+    }
+
+    .hero-cards {
+      margin-top: 44px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      text-align: left;
+    }
+
+    .fg-stagger-card {
+      padding: 18px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
+      animation: fgStaggerCard 700ms cubic-bezier(0.215, 0.61, 0.355, 1) both;
+      animation-delay: calc(240ms + var(--i) * 80ms);
+    }
+
+    .fg-stagger-card .kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .fg-stagger-card .title { font-size: 15px; font-weight: 600; }
+    .fg-stagger-card .desc { font-size: 13px; color: var(--text-2); margin-top: 4px; }
+
+    /* Sections */
+    section { padding: 56px 0; }
+
+    .sec-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .sec-head h2 {
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .sec-head p { color: var(--text-2); font-size: 15px; }
+
+    /* Video Showcase */
+    .video-shell {
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: #06070B;
+      box-shadow: 0 36px 90px rgba(0, 0, 0, 0.72), 0 0 80px rgba(255, 107, 44, 0.12);
+    }
+
+    .video-shell video {
+      width: 100%;
+      display: block;
+      aspect-ratio: 16 / 9;
+    }
+
+    /* Interactive 6-Theme Explorer */
+    .theme-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .theme-tab {
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-2);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 150ms ease;
+    }
+
+    .theme-tab:hover { border-color: var(--border-strong); color: var(--text-1); }
+    .theme-tab.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--text-1);
+    }
+
+    .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    .preview-frame {
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+      background: var(--bg-sidebar);
+    }
+
+    .preview-frame img { width: 100%; display: block; }
+
+    .preview-caption {
+      padding: 14px 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13.5px;
+      color: var(--text-2);
+    }
+
+    /* Downloads Grid */
+    .dl-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .dl-box {
+      padding: 22px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dl-box h3 { font-size: 17px; font-weight: 600; }
+    .dl-box p { font-size: 13.5px; color: var(--text-2); flex: 1; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      color: var(--text-3);
+      font-size: 13.5px;
+    }
+
+    footer a { color: var(--text-2); text-decoration: none; }
+    footer a:hover { color: var(--text-1); }
+
+    @media (max-width: 960px) {
+      .hero-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .dl-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+
+    @media (max-width: 560px) {
+      .hero-cards { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient"></div>
+
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <span class="brand-mark">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <rect x="6" y="4" width="2.2" height="9" rx="1" fill="currentColor" opacity="0.7" />
+            <rect x="9.5" y="7" width="2.2" height="6" rx="1" fill="currentColor" opacity="0.88" />
+            <rect x="13" y="2.5" width="2.2" height="10.5" rx="1" fill="currentColor" />
+            <rect x="16.5" y="5.5" width="2.2" height="7.5" rx="1" fill="currentColor" opacity="0.78" />
+            <path d="M5.5 14.5H18.5L12 21.5L5.5 14.5Z" fill="currentColor" />
+          </svg>
+        </span>
+        <span>fluxget</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#demo">Launch Video</a>
+        <a href="#explorer">6 Themes &amp; UI</a>
+        <a href="#download">Download</a>
+        <a href="https://github.com/piyushmaurya6/fluxget">GitHub</a>
+      </nav>
+      <a class="btn btn-primary" style="height:36px;padding:0 15px;font-size:13px;" href="https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Setup-1.0.0.exe">
+        Download v1.0.0
+      </a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-pill">v1.0.0 · Native Windows Installer + Chrome MV3</div>
+      <h1>Your shortcut to <span>faster</span> downloads.</h1>
+      <p class="lead">
+        IDM-class 8× dynamic byte-range segmentation, HLS/DASH stream muxing, 6 instant themes, and direct GitHub release updates — without Win32 clutter.
+      </p>
+      <div class="hero-ctas">
+        <a class="btn btn-primary" href="https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Setup-1.0.0.exe">
+          Download FluxGet-Setup-1.0.0.exe
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/piyushmaurya6/fluxget">
+          Star on GitHub
+        </a>
+      </div>
+
+      <div class="hero-cards">
+        <div class="fg-stagger-card" style="--i: 0;">
+          <div class="kicker">Engine</div>
+          <div class="title">8× Dynamic Streams</div>
+          <div class="desc">Bisects active byte ranges on the fly and persists exact offsets in SQLite WAL.</div>
+        </div>
+        <div class="fg-stagger-card" style="--i: 1;">
+          <div class="kicker">Interface</div>
+          <div class="title">6 Theme Studio</div>
+          <div class="desc">Obsidian, Fluent Mica, Daylight, Aurora, Nordic, and Studio at runtime.</div>
+        </div>
+        <div class="fg-stagger-card" style="--i: 2;">
+          <div class="kicker">Browser</div>
+          <div class="title">Chrome MV3 Bridge</div>
+          <div class="desc">Captures downloads with cookies, headers, and HLS/DASH media streams.</div>
+        </div>
+        <div class="fg-stagger-card" style="--i: 3;">
+          <div class="kicker">Updates</div>
+          <div class="title">GitHub Auto-Detect</div>
+          <div class="desc">Checks GitHub Releases and downloads new installers in one click.</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="demo">
+      <div class="sec-head">
+        <div>
+          <h2>Built for Speed &amp; Craft</h2>
+          <p>Watch the 720p product film (unmute inside the player for studio sound design).</p>
+        </div>
+        <a class="btn btn-ghost" style="height:36px;padding:0 14px;font-size:13px;" href="media/fluxget-launch.mp4" download>Download MP4</a>
+      </div>
+      <div class="video-shell">
+        <video autoplay muted loop playsinline controls poster="images/hero-banner.png">
+          <source src="media/fluxget-launch.mp4" type="video/mp4" />
+        </video>
+      </div>
+    </section>
+
+    <section id="explorer">
+      <div class="sec-head">
+        <div>
+          <h2>Explore All 6 Themes &amp; Workflows</h2>
+          <p>Click any preset or overlay below to inspect live desktop screenshots.</p>
+        </div>
+      </div>
+
+      <div id="theme-tabs" class="theme-tabs"></div>
+
+      <div class="preview-frame">
+        <img id="explorer-img" src="images/app-obsidian-list.png" alt="FluxGet Workspace Preview" />
+        <div class="preview-caption">
+          <strong id="explorer-title" style="color:var(--text-1);">Obsidian Precision — Spacious List &amp; Inspector</strong>
+          <span id="explorer-desc">Default carbon dark canvas with live 8-stream Dynamic Segments &amp; Sparkline</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="sec-head">
+        <div>
+          <h2>Download FluxGet v1.0.0</h2>
+          <p>Free, open-source MIT software packaged for Windows 10 &amp; 11 (64-bit).</p>
+        </div>
+      </div>
+
+      <div class="dl-grid">
+        <div class="dl-box">
+          <span class="mono" style="font-size:12px;color:var(--accent);">RECOMMENDED</span>
+          <h3>Windows Installer</h3>
+          <p>Per-user setup with desktop/tray shortcuts and automatic Chrome/Edge Native Messaging registry setup.</p>
+          <a class="btn btn-primary" href="https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Setup-1.0.0.exe">FluxGet-Setup-1.0.0.exe</a>
+        </div>
+        <div class="dl-box">
+          <span class="mono" style="font-size:12px;color:#38BDF8;">PORTABLE</span>
+          <h3>Portable Windows ZIP</h3>
+          <p>Zero-install folder with standalone <code class="mono">FluxGet.exe</code>, native host, and extension.</p>
+          <a class="btn btn-ghost" href="https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Portable-win64.zip">FluxGet-Portable-win64.zip</a>
+        </div>
+        <div class="dl-box">
+          <span class="mono" style="font-size:12px;color:#A78BFA;">EXTENSION</span>
+          <h3>Chrome / Edge MV3</h3>
+          <p>Load unpacked via Developer Mode and pair in one click inside FluxGet's Extension popover.</p>
+          <a class="btn btn-ghost" href="https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Chrome-Extension.zip">FluxGet-Chrome-Extension.zip</a>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>FluxGet v1.0.0 — MIT License</span>
+      <span>
+        <a href="https://github.com/piyushmaurya6/fluxget">Source Repository</a> ·
+        <a href="https://github.com/piyushmaurya6/fluxget/releases">GitHub Releases</a>
+      </span>
+    </footer>
+  </main>
+
+  <script>
+    const VIEWS = [
+      { id: "obsidian", label: "Obsidian Precision", color: "#FF6B2C", img: "images/app-obsidian-list.png", desc: "Default carbon dark canvas with live 8-stream Dynamic Segments & Sparkline" },
+      { id: "fluent", label: "Fluent Mica Cards", color: "#38BDF8", img: "images/app-fluent-cards.png", desc: "Windows 11 slate glass in responsive 2-column Airy Cards view" },
+      { id: "daylight", label: "Calm Daylight", color: "#4F46E5", img: "images/app-daylight.png", desc: "Crisp light surface with high-contrast indigo accents" },
+      { id: "aurora", label: "Aurora Glass", color: "#A78BFA", img: "images/app-aurora.png", desc: "Deep violet translucent workspace with glow highlights" },
+      { id: "nordic", label: "Nordic Slate", color: "#88C0D0", img: "images/app-nordic.png", desc: "Polar slate tones engineered for low-glare sessions" },
+      { id: "studio", label: "Warm Studio", color: "#C2410C", img: "images/app-studio.png", desc: "Warm editorial paper light mode with terracotta accents" },
+      { id: "cmd", label: "Ctrl+K Palette", color: "#FF6B2C", img: "images/app-command-palette.png", desc: "Instant keyboard launcher for themes, queues, and actions" },
+      { id: "updates", label: "GitHub Updates", color: "#4ADE80", img: "images/app-github-updates.png", desc: "Built-in GitHub Releases checker with 1-click installer download" },
+      { id: "ext", label: "Chrome Extension", color: "#FF6B2C", img: "images/extension-popup.png", desc: "Theme-synced MV3 popup with HLS/DASH stream detection" }
+    ];
+
+    const tabsEl = document.getElementById("theme-tabs");
+    const imgEl = document.getElementById("explorer-img");
+    const titleEl = document.getElementById("explorer-title");
+    const descEl = document.getElementById("explorer-desc");
+
+    function selectView(id) {
+      const v = VIEWS.find((x) => x.id === id) || VIEWS[0];
+      imgEl.src = v.img;
+      imgEl.alt = v.label;
+      titleEl.textContent = v.label;
+      descEl.textContent = v.desc;
+      document.documentElement.style.setProperty("--accent", v.color);
+      tabsEl.querySelectorAll(".theme-tab").forEach((b) => {
+        b.classList.toggle("active", b.dataset.id === v.id);
+      });
+    }
+
+    tabsEl.innerHTML = VIEWS.map((v, idx) => `
+      <button type="button" class="theme-tab ${idx === 0 ? "active" : ""}" data-id="${v.id}">
+        <span class="swatch" style="background:${v.color};"></span>
+        <span>${v.label}</span>
+      </button>
+    `).join("");
+
+    tabsEl.querySelectorAll(".theme-tab").forEach((b) => {
+      b.addEventListener("click", () => selectView(b.dataset.id));
+    });
+  </script>
+</body>
+</html>

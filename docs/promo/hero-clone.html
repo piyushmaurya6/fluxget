@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1280, initial-scale=1.0" />
+  <title>FluxGet Hero Motion Clone</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      background: #07080C;
+      color: #F4F5F7;
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    main {
+      width: 1280px;
+      height: 720px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 48px 64px;
+      background:
+        radial-gradient(circle at 50% 18%, rgba(255, 107, 44, 0.16), transparent 52%),
+        radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.08), transparent 48%),
+        #07080C;
+    }
+
+    @keyframes fgFadeInUp {
+      0% { opacity: 0; transform: translateY(20px); }
+      100% { opacity: 1; transform: translateY(0px); }
+    }
+
+    @keyframes fgStaggerCard {
+      0% { opacity: 0; transform: translateY(50px) translateX(10px) scale(0.98); }
+      100% { opacity: 1; transform: translateY(0px) translateX(0px) scale(1); }
+    }
+
+    .hero-title {
+      opacity: 0;
+      transform: translateY(20px);
+      text-align: center;
+      max-width: 780px;
+      animation: fgFadeInUp 1000ms ease 1000ms both;
+    }
+
+    .hero-title h1 {
+      font-size: 64px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+      color: #FFFFFF;
+    }
+
+    .hero-title h1 span {
+      color: #FF6B2C;
+    }
+
+    .hero-subtitle {
+      opacity: 0;
+      transform: translateY(20px);
+      margin-top: 18px;
+      font-size: 19px;
+      line-height: 1.5;
+      color: #9CA3B2;
+      max-width: 580px;
+      text-align: center;
+      animation: fgFadeInUp 520ms ease 2080ms both;
+    }
+
+    .cards-row {
+      margin-top: 38px;
+      display: grid;
+      grid-template-columns: repeat(4, 240px);
+      gap: 14px;
+    }
+
+    .fg-stagger-card {
+      opacity: 0;
+      transform: translateY(50px) translateX(10px) scale(0.98);
+      padding: 18px;
+      border-radius: 14px;
+      background: rgba(20, 23, 32, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      animation: fgStaggerCard 700ms cubic-bezier(0.215, 0.61, 0.355, 1) both;
+      animation-delay: calc(1100ms + var(--i) * 80ms);
+    }
+
+    .fg-stagger-card .kicker {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #FF6B2C;
+      margin-bottom: 6px;
+    }
+
+    .fg-stagger-card .title {
+      font-size: 15px;
+      font-weight: 600;
+      color: #F4F5F7;
+    }
+
+    .fg-stagger-card .desc {
+      margin-top: 4px;
+      font-size: 12.5px;
+      color: #8E95A5;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="hero-title">
+      <h1>Your shortcut to <span>faster</span> downloads.</h1>
+    </div>
+    <p class="hero-subtitle">
+      A native multi-stream Windows accelerator with 8× dynamic segmentation, 6 built-in themes, and one-click Chrome MV3 capture.
+    </p>
+    <div class="cards-row">
+      <div class="fg-stagger-card" style="--i: 0;">
+        <div class="kicker">Engine</div>
+        <div class="title">8× Dynamic Streams</div>
+        <div class="desc">Bisects active byte ranges on the fly as connections complete.</div>
+      </div>
+      <div class="fg-stagger-card" style="--i: 1;">
+        <div class="kicker">Interface</div>
+        <div class="title">6 Theme Studio</div>
+        <div class="desc">Obsidian, Fluent Mica, Daylight, Aurora, Nordic, and Studio.</div>
+      </div>
+      <div class="fg-stagger-card" style="--i: 2;">
+        <div class="kicker">Browser</div>
+        <div class="title">Chrome MV3 Bridge</div>
+        <div class="desc">Forwards cookies, headers, and HLS/DASH streams over Native IPC.</div>
+      </div>
+      <div class="fg-stagger-card" style="--i: 3;">
+        <div class="kicker">Updates</div>
+        <div class="title">Direct GitHub Releases</div>
+        <div class="desc">Detects new versions automatically and installs in one click.</div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

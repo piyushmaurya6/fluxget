@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1280, initial-scale=1.0" />
+  <title>FluxGet — High-Motion SaaS Launch</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      background: #07080D;
+      color: #F4F5F7;
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #stage {
+      width: 1280px;
+      height: 720px;
+      position: relative;
+      overflow: hidden;
+      background: #07080D;
+    }
+
+    .bg-grid {
+      position: absolute;
+      inset: -120px;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(circle at 50% 50%, black 18%, transparent 72%);
+      pointer-events: none;
+    }
+
+    .ambient-orb {
+      position: absolute;
+      width: 820px;
+      height: 820px;
+      border-radius: 50%;
+      filter: blur(80px);
+      pointer-events: none;
+      opacity: 0.36;
+    }
+
+    .act {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .font-mono {
+      font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .logo-badge {
+      width: 72px;
+      height: 72px;
+      border-radius: 20px;
+      background: #FF6B2C;
+      color: #090A0F;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 12px 44px rgba(255, 107, 44, 0.55);
+      margin-bottom: 22px;
+    }
+
+    .k-headline {
+      font-size: 68px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1.04;
+      text-align: center;
+    }
+
+    .k-headline span { color: #FF6B2C; }
+
+    .k-sub {
+      margin-top: 16px;
+      font-size: 21px;
+      color: #A2A9B8;
+      text-align: center;
+      max-width: 680px;
+      line-height: 1.45;
+    }
+
+    .shot-frame {
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 38px 90px rgba(0, 0, 0, 0.78), 0 0 70px rgba(255, 107, 44, 0.16);
+      background: #090A0F;
+    }
+
+    .shot-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .pill-tag {
+      position: absolute;
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: rgba(15, 18, 28, 0.88);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 107, 44, 0.42);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+      font-size: 14px;
+      font-weight: 600;
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .pill-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #FF6B2C;
+    }
+
+    .kbd-key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 62px;
+      height: 54px;
+      padding: 0 18px;
+      border-radius: 12px;
+      font-size: 22px;
+      font-weight: 700;
+      background: #171B26;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 6px 0 #0B0D14, 0 16px 32px rgba(0, 0, 0, 0.55);
+      color: #FFFFFF;
+    }
+
+    .theme-chip {
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 700;
+      background: rgba(12, 14, 22, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #FFFFFF;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .dual-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      width: 1120px;
+      align-items: center;
+    }
+
+    .outro-cta {
+      margin-top: 26px;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 26px;
+      border-radius: 12px;
+      background: #FF6B2C;
+      color: #090A0F;
+      font-size: 17px;
+      font-weight: 700;
+      box-shadow: 0 12px 36px rgba(255, 107, 44, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="bg-grid" class="bg-grid"></div>
+    <div id="orb-a" class="ambient-orb" style="left:-140px;top:-220px;background:#FF6B2C;"></div>
+    <div id="orb-b" class="ambient-orb" style="right:-180px;bottom:-240px;background:#38BDF8;"></div>
+
+    <!-- ACT 1: Kinetic Hook & Hero UI Glide (0.0s - 3.4s) -->
+    <div id="act1" class="act">
+      <div id="a1-logo" class="logo-badge">
+        <svg width="38" height="38" viewBox="0 0 24 24" fill="none">
+          <rect x="6" y="4" width="2.2" height="9" rx="1" fill="currentColor" opacity="0.7" />
+          <rect x="9.5" y="7" width="2.2" height="6" rx="1" fill="currentColor" opacity="0.88" />
+          <rect x="13" y="2.5" width="2.2" height="10.5" rx="1" fill="currentColor" />
+          <rect x="16.5" y="5.5" width="2.2" height="7.5" rx="1" fill="currentColor" opacity="0.78" />
+          <path d="M5.5 14.5H18.5L12 21.5L5.5 14.5Z" fill="currentColor" />
+        </svg>
+      </div>
+      <div id="a1-title" class="k-headline">Downloads, <span>Reimagined.</span></div>
+      <div id="a1-sub" class="k-sub">8× dynamic multi-connection acceleration in a modern 3-zone desktop workspace.</div>
+      <div id="a1-ui" class="shot-frame" style="width:820px;margin-top:24px;">
+        <img src="../images/app-obsidian-list.png" alt="FluxGet Obsidian Workspace" />
+      </div>
+    </div>
+
+    <!-- ACT 2: Inspector Dynamic Segments + List-to-Cards Flip (3.4s - 7.0s) -->
+    <div id="act2" class="act">
+      <div id="a2-frame" class="shot-frame" style="width:940px;position:relative;">
+        <img id="a2-img-list" src="../images/app-obsidian-list.png" alt="Obsidian List" />
+        <img id="a2-img-cards" src="../images/app-fluent-cards.png" alt="Fluent Cards" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;" />
+      </div>
+      <div id="a2-pill1" class="pill-tag" style="top:72px;left:96px;"><span class="pill-dot"></span>8× Dynamic Range Bisection</div>
+      <div id="a2-pill2" class="pill-tag" style="bottom:68px;left:96px;"><span class="pill-dot" style="background:#38BDF8;"></span>Live Bandwidth Sparkline &amp; Inspector</div>
+      <div id="a2-pill3" class="pill-tag" style="top:72px;right:96px;"><span class="pill-dot" style="background:#4ADE80;"></span>Spacious List ↔ Airy Cards</div>
+    </div>
+
+    <!-- ACT 3: Ctrl+K Command Palette & 6-Theme Rapid Morph (7.0s - 11.4s) -->
+    <div id="act3" class="act">
+      <div id="a3-kbd-wrap" style="position:absolute;top:52px;display:flex;align-items:center;gap:12px;z-index:5;">
+        <span class="kbd-key font-mono">Ctrl</span>
+        <span style="font-size:20px;color:#8E95A5;font-weight:700;">+</span>
+        <span class="kbd-key font-mono">K</span>
+        <span id="a3-theme-chip" class="theme-chip" style="margin-left:14px;">Command Palette</span>
+      </div>
+      <div id="a3-frame" class="shot-frame" style="width:860px;margin-top:52px;position:relative;">
+        <img id="t-cmd" src="../images/app-command-palette.png" style="display:block;width:100%;" />
+        <img id="t-1" src="../images/app-obsidian-list.png" style="position:absolute;inset:0;width:100%;opacity:0;" />
+        <img id="t-2" src="../images/app-fluent-cards.png" style="position:absolute;inset:0;width:100%;opacity:0;" />
+        <img id="t-3" src="../images/app-daylight.png" style="position:absolute;inset:0;width:100%;opacity:0;" />
+        <img id="t-4" src="../images/app-aurora.png" style="position:absolute;inset:0;width:100%;opacity:0;" />
+        <img id="t-5" src="../images/app-nordic.png" style="position:absolute;inset:0;width:100%;opacity:0;" />
+        <img id="t-6" src="../images/app-studio.png" style="position:absolute;inset:0;width:100%;opacity:0;" />
+      </div>
+    </div>
+
+    <!-- ACT 4: Chrome MV3 Extension + GitHub Auto-Updates (11.4s - 14.1s) -->
+    <div id="act4" class="act">
+      <div class="dual-grid">
+        <div id="a4-left" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="pill-tag" style="position:static;align-self:flex-start;"><span class="pill-dot"></span>Chrome &amp; Edge MV3 Bridge</div>
+          <div class="shot-frame"><img src="../images/extension-popup.png" alt="Chrome Extension" /></div>
+        </div>
+        <div id="a4-right" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="pill-tag" style="position:static;align-self:flex-start;"><span class="pill-dot" style="background:#4ADE80;"></span>Direct GitHub Update Detector</div>
+          <div class="shot-frame"><img src="../images/app-github-updates.png" alt="GitHub Updates" /></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ACT 5: Outro Lockup (14.1s - 16.0s) -->
+    <div id="act5" class="act">
+      <div id="a5-logo" class="logo-badge" style="width:88px;height:88px;border-radius:24px;">
+        <svg width="46" height="46" viewBox="0 0 24 24" fill="none">
+          <rect x="6" y="4" width="2.2" height="9" rx="1" fill="currentColor" opacity="0.7" />
+          <rect x="9.5" y="7" width="2.2" height="6" rx="1" fill="currentColor" opacity="0.88" />
+          <rect x="13" y="2.5" width="2.2" height="10.5" rx="1" fill="currentColor" />
+          <rect x="16.5" y="5.5" width="2.2" height="7.5" rx="1" fill="currentColor" opacity="0.78" />
+          <path d="M5.5 14.5H18.5L12 21.5L5.5 14.5Z" fill="currentColor" />
+        </svg>
+      </div>
+      <div class="k-headline" style="font-size:60px;">Flux<span>Get</span> v1.0.0</div>
+      <div class="k-sub" style="font-size:20px;margin-top:12px;">Zero Win32 clutter. Native Windows speed.</div>
+      <div class="outro-cta font-mono">Download FluxGet-Setup-1.0.0.exe</div>
+      <div class="font-mono" style="margin-top:16px;font-size:15px;color:#8E95A5;">github.com/piyushmaurya6/fluxget</div>
+    </div>
+  </div>
+
+  <script>
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const prog = (t, a, b) => clamp01((t - a) / Math.max(0.001, b - a));
+    const lerp = (a, b, p) => a + (b - a) * p;
+    const easeOutExpo = (x) => x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+    const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+    const easeOutBack = (x) => {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    const THEME_LIST = [
+      { id: "t-cmd", name: "Ctrl+K Command Palette", orb: "#FF6B2C" },
+      { id: "t-1", name: "Theme: Obsidian Precision", orb: "#FF6B2C" },
+      { id: "t-2", name: "Theme: Fluent Mica", orb: "#38BDF8" },
+      { id: "t-3", name: "Theme: Calm Daylight", orb: "#4F46E5" },
+      { id: "t-4", name: "Theme: Aurora Glass", orb: "#A78BFA" },
+      { id: "t-5", name: "Theme: Nordic Slate", orb: "#88C0D0" },
+      { id: "t-6", name: "Theme: Warm Studio", orb: "#C2410C" },
+    ];
+
+    window.renderAt = function (t) {
+      $("bg-grid").style.transform = `translate3d(${-t * 14}px, ${-t * 8}px, 0)`;
+
+      // ---- ACT 1 (0.0 - 3.4s) ----
+      const a1In = easeOutCubic(prog(t, 0.0, 0.35));
+      const a1Out = t > 3.1 ? 1 - easeOutCubic(prog(t, 3.1, 3.45)) : 1;
+      $("act1").style.opacity = (a1In * a1Out).toFixed(3);
+      if (t <= 3.6) {
+        const sLogo = lerp(0.55, 1, easeOutBack(prog(t, 0.05, 0.65)));
+        $("a1-logo").style.transform = `scale(${sLogo.toFixed(3)})`;
+        const yT = lerp(28, 0, easeOutExpo(prog(t, 0.25, 1.05)));
+        const oT = prog(t, 0.25, 0.85);
+        $("a1-title").style.opacity = oT;
+        $("a1-title").style.transform = `translateY(${yT.toFixed(1)}px)`;
+
+        const yS = lerp(22, 0, easeOutExpo(prog(t, 0.55, 1.35)));
+        $("a1-sub").style.opacity = prog(t, 0.55, 1.1);
+        $("a1-sub").style.transform = `translateY(${yS.toFixed(1)}px)`;
+
+        const pUi = easeOutExpo(prog(t, 0.95, 2.1));
+        const rx = lerp(16, 2, pUi);
+        const sc = lerp(0.82, 0.98, pUi);
+        const yU = lerp(90, 0, pUi);
+        $("a1-ui").style.opacity = prog(t, 0.9, 1.5);
+        $("a1-ui").style.transform = `perspective(1500px) rotateX(${rx.toFixed(2)}deg) translateY(${yU.toFixed(1)}px) scale(${sc.toFixed(3)})`;
+      }
+
+      // ---- ACT 2 (3.2 - 7.0s) ----
+      const a2Vis = t >= 3.1 && t <= 7.15;
+      const a2In = prog(t, 3.15, 3.55);
+      const a2Out = t > 6.7 ? 1 - prog(t, 6.7, 7.1) : 1;
+      $("act2").style.opacity = a2Vis ? (a2In * a2Out).toFixed(3) : 0;
+      if (a2Vis) {
+        const zoomP = easeOutExpo(prog(t, 3.3, 4.9));
+        const flipP = prog(t, 5.15, 5.55);
+        $("a2-img-cards").style.opacity = flipP.toFixed(3);
+        const scale = flipP > 0 ? lerp(1.16, 1.0, easeOutCubic(flipP)) : lerp(0.95, 1.16, zoomP);
+        const tx = flipP > 0 ? lerp(-110, 0, easeOutCubic(flipP)) : lerp(0, -110, zoomP);
+        const ry = lerp(-6, 5, prog(t, 3.3, 6.8));
+        $("a2-frame").style.transform = `perspective(1600px) rotateY(${ry.toFixed(2)}deg) translate(${tx.toFixed(1)}px, 0px) scale(${scale.toFixed(3)})`;
+
+        const showPill = (id, a, b) => {
+          const p = easeOutBack(prog(t, a, b));
+          $(id).style.opacity = prog(t, a, b);
+          $(id).style.transform = `translateY(${lerp(20, 0, p).toFixed(1)}px) scale(${lerp(0.9, 1, p).toFixed(3)})`;
+        };
+        showPill("a2-pill1", 3.6, 4.05);
+        showPill("a2-pill2", 3.9, 4.35);
+        showPill("a2-pill3", 5.2, 5.65);
+      }
+
+      // ---- ACT 3 (6.8 - 11.4s) ----
+      const a3Vis = t >= 6.8 && t <= 11.6;
+      const a3In = prog(t, 6.85, 7.2);
+      const a3Out = t > 11.05 ? 1 - prog(t, 11.05, 11.45) : 1;
+      $("act3").style.opacity = a3Vis ? (a3In * a3Out).toFixed(3) : 0;
+      if (a3Vis) {
+        const kP = easeOutBack(prog(t, 6.95, 7.4));
+        $("a3-kbd-wrap").style.transform = `translateY(${lerp(-24, 0, kP).toFixed(1)}px) scale(${lerp(0.9, 1, kP).toFixed(3)})`;
+        const idx = Math.min(THEME_LIST.length - 1, Math.floor(Math.max(0, t - 7.0) / 0.62));
+        THEME_LIST.forEach((th, i) => {
+          $(th.id).style.opacity = i === idx ? "1" : "0";
+        });
+        $("a3-theme-chip").textContent = THEME_LIST[idx].name;
+        $("orb-a").style.background = THEME_LIST[idx].orb;
+        const rotY = Math.sin((t - 7.0) * 1.4) * 5;
+        const popScale = lerp(0.94, 1.0, easeOutCubic(((t - 7.0) % 0.62) / 0.25));
+        $("a3-frame").style.transform = `perspective(1500px) rotateY(${rotY.toFixed(2)}deg) scale(${clamp01(popScale) * 0.06 + 0.94})`;
+      } else {
+        $("orb-a").style.background = "#FF6B2C";
+      }
+
+      // ---- ACT 4 (11.2 - 14.2s) ----
+      const a4Vis = t >= 11.15 && t <= 14.3;
+      const a4In = prog(t, 11.2, 11.6);
+      const a4Out = t > 13.85 ? 1 - prog(t, 13.85, 14.2) : 1;
+      $("act4").style.opacity = a4Vis ? (a4In * a4Out).toFixed(3) : 0;
+      if (a4Vis) {
+        const pL = easeOutExpo(prog(t, 11.25, 11.95));
+        const pR = easeOutExpo(prog(t, 11.45, 12.15));
+        $("a4-left").style.opacity = prog(t, 11.25, 11.7);
+        $("a4-left").style.transform = `translateX(${lerp(-60, 0, pL).toFixed(1)}px) perspective(1400px) rotateY(4deg)`;
+        $("a4-right").style.opacity = prog(t, 11.45, 11.9);
+        $("a4-right").style.transform = `translateX(${lerp(60, 0, pR).toFixed(1)}px) perspective(1400px) rotateY(-4deg)`;
+      }
+
+      // ---- ACT 5 (13.95 - 16.0s) ----
+      const a5Vis = t >= 13.95;
+      $("act5").style.opacity = a5Vis ? prog(t, 14.0, 14.5).toFixed(3) : 0;
+      if (a5Vis) {
+        const p5 = easeOutBack(prog(t, 14.05, 14.85));
+        $("act5").style.transform = `scale(${lerp(0.88, 1, p5).toFixed(3)})`;
+      }
+    };
+
+    window.renderAt(0);
+  </script>
+</body>
+</html>
