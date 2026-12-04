@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxGet</title>
+  <link rel="stylesheet" href="/dialog.css" />
+</head>
+<body>
+  <div id="dialog-root" class="dialog-root">
+    <!-- Mode: Download File Info (Spec §5.2) -->
+    <section id="view-info" class="view hidden" aria-label="Download file info">
+      <div class="info-head">
+        <div id="info-file-icon" class="file-glyph" aria-hidden="true">F</div>
+        <div class="info-head-text">
+          <div id="info-title" class="dlg-title middle-ellipsis">Preparing download...</div>
+          <div id="info-sub" class="dlg-sub skeleton-line">Checking server size and resume support...</div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <form id="form-info" class="form-grid" novalidate>
+        <div class="field-row">
+          <label for="info-filename">File name</label>
+          <input id="info-filename" type="text" class="input" autocomplete="off" />
+        </div>
+        <div class="field-row">
+          <label for="info-category">Category</label>
+          <select id="info-category" class="select"></select>
+        </div>
+        <div class="field-row">
+          <label for="info-savedir">Save as</label>
+          <div class="input-group">
+            <input id="info-savedir" type="text" class="input mono" autocomplete="off" />
+            <button type="button" id="info-browse" class="btn btn-secondary btn-icon" title="Browse folder">...</button>
+          </div>
+        </div>
+        <div class="field-row">
+          <label for="info-queue">Queue</label>
+          <select id="info-queue" class="select"></select>
+        </div>
+        <div class="field-row">
+          <label for="info-desc">Note</label>
+          <input id="info-desc" type="text" class="input" placeholder="Optional description" autocomplete="off" />
+        </div>
+        <div class="check-row">
+          <label class="checkbox-label">
+            <input id="info-dont-ask" type="checkbox" />
+            <span id="info-dont-ask-text">Don't ask me again for General</span>
+          </label>
+        </div>
+        <div id="info-disk-warn" class="danger-hint hidden" role="alert"></div>
+      </form>
+
+      <div class="dlg-footer">
+        <button type="button" id="info-later" class="btn btn-secondary" title="Add queued without starting (Ctrl+L)">Download later</button>
+        <div class="footer-right">
+          <button type="button" id="info-cancel" class="btn btn-secondary">Cancel</button>
+          <button type="submit" form="form-info" id="info-start" class="btn btn-primary">Start &#9654;</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mode: Download Progress (Spec §5.3) -->
+    <section id="view-progress" class="view hidden" aria-label="Download progress">
+      <div class="prog-url-row">
+        <span id="prog-url" class="mono-url" title="">https://...</span>
+      </div>
+
+      <div class="prog-bar-wrap">
+        <div id="prog-bar" class="progress-track lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="prog-bar-fill" class="progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="tabs-bar" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="status" role="tab" aria-selected="true">Status</button>
+        <button type="button" class="tab-btn" data-tab="limit" role="tab" aria-selected="false">Speed limit</button>
+        <button type="button" class="tab-btn" data-tab="done" role="tab" aria-selected="false">When done</button>
+      </div>
+
+      <div id="tab-status" class="tab-panel">
+        <div class="kv-grid">
+          <div class="kv-label">Status</div>
+          <div id="prog-status" class="kv-val">Connecting...</div>
+          <div class="kv-label">File size</div>
+          <div id="prog-size" class="kv-val tabular">--</div>
+          <div class="kv-label">Downloaded</div>
+          <div id="prog-downloaded" class="kv-val tabular">0 B (0%)</div>
+          <div class="kv-label">Transfer rate</div>
+          <div id="prog-speed" class="kv-val tabular accent-text">--</div>
+          <div class="kv-label">Time left</div>
+          <div id="prog-eta" class="kv-val tabular">--</div>
+          <div class="kv-label">Resume support</div>
+          <div id="prog-resume" class="kv-val">--</div>
+        </div>
+
+        <div id="prog-details-box" class="details-box">
+          <div class="divider"></div>
+          <div class="seg-map-row">
+            <span class="seg-map-label">Segments</span>
+            <div id="prog-seg-map" class="segment-map" aria-label="Segment progress map"></div>
+          </div>
+          <div class="conn-table-wrap">
+            <table class="conn-table">
+              <thead>
+                <tr><th>#</th><th>Range</th><th>Downloaded</th><th>State</th></tr>
+              </thead>
+              <tbody id="prog-conn-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-limit" class="tab-panel hidden">
+        <div class="panel-pad">
+          <label class="checkbox-label">
+            <input id="limit-enabled" type="checkbox" />
+            <span>Limit this download speed</span>
+          </label>
+          <div class="limit-slider-row">
+            <label for="limit-slider" class="sr-only">Download speed limit slider</label>
+            <input id="limit-slider" type="range" min="0" max="100" step="1" value="40" />
+            <div class="input-unit">
+              <label for="limit-kbps" class="sr-only">Speed limit in KB/s</label>
+              <input id="limit-kbps" type="number" class="input tabular" min="0" step="64" value="1024" />
+              <span>KB/s</span>
+            </div>
+          </div>
+          <div class="muted-note" id="limit-human">Unlimited</div>
+          <div>
+            <button type="button" id="limit-apply" class="btn btn-primary">Apply limit</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-done" class="tab-panel hidden">
+        <div class="panel-pad">
+          <label class="checkbox-label">
+            <input id="done-show-complete" type="checkbox" checked />
+            <span>Show the "Download complete" dialog</span>
+          </label>
+          <label class="checkbox-label">
+            <input id="done-open-file" type="checkbox" />
+            <span>Open file when finished</span>
+          </label>
+          <div class="field-row compact">
+            <label for="done-power-action">When finished</label>
+            <select id="done-power-action" class="select">
+              <option value="none">Do nothing</option>
+              <option value="exit">Exit FluxGet</option>
+              <option value="sleep">Sleep computer</option>
+              <option value="shutdown">Shut down computer</option>
+            </select>
+          </div>
+          <div id="done-countdown-box" class="danger-hint hidden">
+            <span id="done-countdown-text">FluxGet will act in 60 seconds.</span>
+            <button type="button" id="done-cancel-power" class="btn btn-secondary btn-xs">Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dlg-footer">
+        <button type="button" id="prog-toggle-details" class="btn btn-ghost btn-xs">&#9662; Hide details</button>
+        <div class="footer-right">
+          <button type="button" id="prog-refresh-link" class="btn btn-primary hidden">Refresh address</button>
+          <button type="button" id="prog-pause" class="btn btn-secondary">Pause</button>
+          <button type="button" id="prog-hide" class="btn btn-secondary">Hide</button>
+          <button type="button" id="prog-cancel" class="btn btn-secondary">Cancel</button>
+        </div>
+      </div>
+
+      <div id="cancel-confirm-bar" class="confirm-strip hidden" role="dialog" aria-label="Cancel download">
+        <span>Keep the partial file?</span>
+        <div class="footer-right">
+          <button type="button" id="cancel-keep" class="btn btn-secondary btn-xs">Keep</button>
+          <button type="button" id="cancel-delete" class="btn btn-danger btn-xs">Delete</button>
+          <button type="button" id="cancel-back" class="btn btn-ghost btn-xs">Back</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mode: Grouped Active Downloads (Spec Δ4) -->
+    <section id="view-batch" class="view hidden" aria-label="Active downloads">
+      <div class="info-head compact">
+        <div class="dlg-title">Active downloads</div>
+        <div id="batch-summary" class="dlg-sub tabular">0 active</div>
+      </div>
+      <div id="batch-list" class="batch-list"></div>
+      <div class="dlg-footer">
+        <button type="button" id="batch-open-main" class="btn btn-secondary">Open FluxGet</button>
+        <div class="footer-right">
+          <button type="button" id="batch-pause-all" class="btn btn-secondary">Pause all</button>
+          <button type="button" id="batch-close" class="btn btn-primary">Hide</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mode: Download Complete (Spec §5.4) -->
+    <section id="view-complete" class="view hidden" aria-label="Download complete">
+      <div class="complete-head">
+        <span class="complete-check" aria-hidden="true">&#10003;</span>
+        <span class="dlg-title">Download complete</span>
+      </div>
+      <div class="complete-meta">
+        <span id="comp-name" class="comp-filename">file.bin</span>
+        <span id="comp-size" class="comp-size tabular">--</span>
+      </div>
+      <div id="comp-path" class="mono-path" title=""></div>
+      <div class="complete-actions">
+        <button type="button" id="comp-open" class="btn btn-primary">Open</button>
+        <button type="button" id="comp-folder" class="btn btn-secondary">Open folder</button>
+        <button type="button" id="comp-close" class="btn btn-secondary">Close</button>
+      </div>
+      <div class="check-row">
+        <label class="checkbox-label">
+          <input id="comp-dont-show" type="checkbox" />
+          <span>Don't show this again</span>
+        </label>
+      </div>
+    </section>
+  </div>
+  <script src="/dialog.js"></script>
+</body>
+</html>

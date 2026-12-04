@@ -1,0 +1,9 @@
+{
+  "name": "com.fluxget.native",
+  "description": "FluxGet Download Accelerator Native Messaging Host",
+  "path": "fluxget_native_host.bat",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://EXTENSION_ID_PLACEHOLDER/"
+  ]
+}

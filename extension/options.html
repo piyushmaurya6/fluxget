@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxGet Extension Settings</title>
+  <link rel="stylesheet" href="theme-tokens.css" />
+  <style>
+    :root {
+      --bg-window: var(--bg-canvas);
+      --text: var(--text-1);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-window);
+      color: var(--text);
+      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      padding: 24px 16px;
+    }
+    .page {
+      max-width: 640px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .header { display: flex; align-items: center; gap: 10px; }
+    .header img { width: 28px; height: 28px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    label { font-size: 12px; color: var(--text-2); }
+    .input, .select, .textarea {
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-window);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      padding: 6px 9px;
+      width: 100%;
+    }
+    .mono { font-family: "Cascadia Mono", ui-monospace, monospace; font-size: 12px; }
+    .chk { display: flex; align-items: center; gap: 8px; color: var(--text); cursor: pointer; }
+    .row { display: flex; align-items: center; gap: 10px; }
+    .btn {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: #c2410c; color: #ffffff; }
+    .btn-secondary { background: var(--bg-window); border-color: var(--border-strong); color: var(--text); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--text-2); }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="header">
+      <img src="icons/icon48.png" alt="FluxGet" />
+      <h1>fluxget extension settings</h1>
+    </div>
+
+    <section class="card">
+      <h2>Capture</h2>
+      <label class="chk"><input id="optEnabled" type="checkbox" /><span>Enable download interception</span></label>
+      <div class="field">
+        <label for="optMinKb">Minimum file size to intercept (KB)</label>
+        <input id="optMinKb" type="number" class="input" min="0" value="256" />
+      </div>
+      <div class="field">
+        <label for="optExts">Captured file types (comma-separated)</label>
+        <textarea id="optExts" class="textarea mono" rows="3"></textarea>
+      </div>
+      <div class="field">
+        <label for="optDisabled">Excluded websites (one hostname per line)</label>
+        <textarea id="optDisabled" class="textarea mono" rows="3" placeholder="example.com"></textarea>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Keys &amp; Video Bar</h2>
+      <div class="field">
+        <label for="optBypass">Hold key to bypass FluxGet and let Chrome download</label>
+        <select id="optBypass" class="select">
+          <option value="alt">Alt (default)</option>
+          <option value="none">Disabled</option>
+        </select>
+      </div>
+      <label class="chk"><input id="optVideoBar" type="checkbox" /><span>Show floating Download pill over video players</span></label>
+      <div class="field">
+        <label for="optQuality">Default video quality</label>
+        <select id="optQuality" class="select">
+          <option value="highest">Highest available</option>
+          <option value="1080">Up to 1080p</option>
+          <option value="720">Up to 720p</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Connection to the FluxGet app</h2>
+      <div class="field">
+        <label for="optApiUrl">Local desktop API URL</label>
+        <input id="optApiUrl" type="text" class="input mono" value="http://127.0.0.1:17890" />
+      </div>
+      <div class="field">
+        <label for="optApiToken">Local API Token (only needed if Native Messaging is not connected)</label>
+        <input id="optApiToken" type="password" class="input mono" />
+      </div>
+      <div class="row">
+        <button type="button" id="saveBtn" class="btn btn-primary">Save settings</button>
+        <button type="button" id="testBtn" class="btn btn-secondary">Test connection</button>
+        <span id="statusMsg" style="font-size:12px;"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Privacy</h2>
+      <p style="margin:0;color:var(--text-2);">FluxGet Integration makes zero requests to remote servers owned by FluxGet. All capture data stays on this computer.</p>
+      <table>
+        <thead><tr><th>Permission</th><th>Why FluxGet asks for it</th></tr></thead>
+        <tbody>
+          <tr><td><code>downloads</code></td><td>To notice downloads Chrome starts and hand them to FluxGet.</td></tr>
+          <tr><td><code>nativeMessaging</code></td><td>To talk to the FluxGet desktop app on this computer.</td></tr>
+          <tr><td><code>webRequest</code></td><td>To spot video and audio streams a page loads so they can be listed.</td></tr>
+          <tr><td><code>cookies</code></td><td>To forward your login cookies strictly to the local FluxGet app for authenticated files.</td></tr>
+          <tr><td><code>contextMenus</code></td><td>To add right-click "Download with FluxGet" actions.</td></tr>
+          <tr><td><code>storage</code></td><td>To remember your extension preferences and per-site toggles.</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

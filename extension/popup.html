@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxGet Extension</title>
+  <link rel="stylesheet" href="theme-tokens.css" />
+  <style>
+    * { box-sizing: border-box; }
+    .hidden { display: none !important; }
+    body {
+      margin: 0;
+      width: 344px;
+      min-height: 200px;
+      max-height: 560px;
+      background: var(--bg-canvas);
+      background-image: var(--mesh-bg);
+      color: var(--text-1);
+      font-family: var(--font-sans, "Inter", "Segoe UI", system-ui, sans-serif);
+      font-size: 12.5px;
+      line-height: 1.4;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .font-mono-num {
+      font-family: var(--font-mono, "JetBrains Mono", Consolas, monospace);
+      font-variant-numeric: tabular-nums;
+    }
+    .popup-header {
+      height: 50px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-sidebar);
+      backdrop-filter: var(--sidebar-blur, none);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--accent);
+      color: var(--accent-text);
+      box-shadow: 0 2px 10px var(--accent-glow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .head-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+    }
+    .conn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-2);
+      cursor: pointer;
+    }
+    .conn-pill.ok {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: transparent;
+    }
+    .conn-pill.err {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: transparent;
+    }
+    .conn-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-2);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .icon-btn:hover { background: var(--bg-hover); color: var(--text-1); border-color: var(--border-strong); }
+    .overflow-menu {
+      position: absolute;
+      top: 34px;
+      right: 0;
+      min-width: 178px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      padding: 5px;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .overflow-menu button {
+      background: transparent;
+      border: none;
+      color: var(--text-1);
+      font-family: inherit;
+      font-size: 12px;
+      text-align: left;
+      padding: 7px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .overflow-menu button:hover { background: var(--bg-hover); }
+    .switch-section {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .switch-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 12.5px;
+      color: var(--text-2);
+    }
+    .switch-label strong { color: var(--text-1); font-weight: 600; }
+    .toggle {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: var(--border-strong);
+      cursor: pointer;
+      transition: background-color 140ms ease;
+    }
+    .toggle-track::before {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 140ms ease;
+    }
+    .toggle input:checked + .toggle-track { background: var(--accent); }
+    .toggle input:checked + .toggle-track::before { transform: translateX(16px); }
+    .toggle input:disabled + .toggle-track { opacity: 0.45; cursor: not-allowed; }
+    .state-banner {
+      padding: 8px 14px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-2);
+    }
+    .seg-bar {
+      padding: 8px 14px 4px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .seg-btn {
+      height: 30px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-2);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--bg-active);
+      color: var(--accent);
+      border-color: var(--accent-soft);
+    }
+    .tab-scroll {
+      flex: 1;
+      min-height: 110px;
+      max-height: 305px;
+      overflow-y: auto;
+      padding: 8px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .media-row {
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .media-thumb {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .media-info { flex: 1; min-width: 0; }
+    .media-title {
+      font-weight: 600;
+      font-size: 12.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .media-meta {
+      font-size: 11px;
+      color: var(--text-3);
+      margin-top: 2px;
+      font-family: var(--font-mono, monospace);
+      font-variant-numeric: tabular-nums;
+    }
+    .split-btn { display: inline-flex; position: relative; flex-shrink: 0; }
+    .btn {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      box-shadow: 0 2px 10px var(--accent-glow);
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-secondary {
+      background: var(--bg-surface);
+      border-color: var(--border);
+      color: var(--text-1);
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--border-strong); }
+    .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .split-caret {
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+      border-left: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 0 6px;
+    }
+    .variant-menu {
+      position: fixed;
+      right: 14px;
+      width: 240px;
+      max-height: 180px;
+      overflow-y: auto;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      padding: 5px;
+      z-index: 40;
+    }
+    .variant-menu button {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text-1);
+      text-align: left;
+      font-family: inherit;
+      font-size: 11.5px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+    }
+    .variant-menu button:hover { background: var(--bg-hover); }
+    .dl-row {
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .dl-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .dl-name {
+      font-weight: 600;
+      font-size: 12.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dl-bar-track {
+      height: 5px;
+      border-radius: 999px;
+      background: var(--border);
+      overflow: hidden;
+    }
+    .dl-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 240ms ease;
+    }
+    .dl-bar-fill.paused {
+      background: repeating-linear-gradient(-45deg, var(--text-3), var(--text-3) 3px, transparent 3px, transparent 6px);
+    }
+    .dl-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-3);
+      font-family: var(--font-mono, monospace);
+      font-variant-numeric: tabular-nums;
+    }
+    .text-link {
+      background: transparent;
+      border: none;
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0;
+    }
+    .empty-msg {
+      padding: 24px 12px;
+      text-align: center;
+      color: var(--text-2);
+    }
+    .empty-msg strong { display: block; color: var(--text-1); font-weight: 600; margin-bottom: 4px; }
+    .popup-footer {
+      height: 48px;
+      padding: 0 14px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-sidebar);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .popup-footer .btn { flex: 1; height: 32px; }
+    .offline-box {
+      padding: 22px 16px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <header class="popup-header">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="6" y="4" width="2.2" height="9" rx="1" fill="currentColor" opacity="0.65" />
+          <rect x="9.5" y="7" width="2.2" height="6" rx="1" fill="currentColor" opacity="0.85" />
+          <rect x="13" y="2.5" width="2.2" height="10.5" rx="1" fill="currentColor" />
+          <rect x="16.5" y="5.5" width="2.2" height="7.5" rx="1" fill="currentColor" opacity="0.75" />
+          <path d="M5.5 14.5H18.5L12 21.5L5.5 14.5Z" fill="currentColor" />
+        </svg>
+      </div>
+      <span>FluxGet Extension</span>
+    </div>
+    <div class="head-right">
+      <button type="button" id="connPill" class="conn-pill" title="Click to re-check connection">
+        <span id="connDot" class="conn-dot"></span>
+        <span id="connText">Checking</span>
+      </button>
+      <button type="button" id="overflowBtn" class="icon-btn" aria-label="More options" title="More options">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+      </button>
+      <div id="overflowMenu" class="overflow-menu hidden" role="menu">
+        <button type="button" id="menuSettings">Extension settings</button>
+        <button type="button" id="menuPauseAll">Pause all downloads</button>
+        <button type="button" id="menuOpenApp">Open FluxGet</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="switch-section">
+    <div class="switch-row">
+      <span class="switch-label">Capture browser downloads</span>
+      <label class="toggle">
+        <input id="globalToggle" type="checkbox" aria-label="Capture browser downloads" />
+        <span class="toggle-track"></span>
+      </label>
+    </div>
+    <div class="switch-row">
+      <span id="siteLabel" class="switch-label">Auto-capture on <strong>this site</strong></span>
+      <label class="toggle">
+        <input id="siteCaptureToggle" type="checkbox" aria-label="Auto-capture on this site" />
+        <span class="toggle-track"></span>
+      </label>
+    </div>
+  </section>
+
+  <div id="bannerArea"></div>
+
+  <div id="offlineBox" class="offline-box hidden">
+    <div style="font-weight:600;font-size:13px;">FluxGet isn't running.</div>
+    <div style="font-size:11.5px;color:var(--text-3);">Launch the desktop app to capture multi-stream downloads.</div>
+    <button type="button" id="startAppBtn" class="btn btn-primary" style="width:160px;height:32px;">Start FluxGet</button>
+  </div>
+
+  <div id="mainContent">
+    <div class="seg-bar">
+      <button type="button" id="tabPageBtn" class="seg-btn active">Detected (0)</button>
+      <button type="button" id="tabDlBtn" class="seg-btn">Downloading (0)</button>
+    </div>
+
+    <div id="panelPage" class="tab-scroll"></div>
+    <div id="panelDl" class="tab-scroll hidden"></div>
+  </div>
+
+  <footer class="popup-footer">
+    <button type="button" id="btnAllLinks" class="btn btn-secondary">All Links</button>
+    <button type="button" id="btnOpenApp" class="btn btn-primary">Open FluxGet</button>
+    <button type="button" id="btnGear" class="icon-btn" title="Extension settings" aria-label="Extension settings">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </footer>
+
+  <div id="variantPopover" class="variant-menu hidden"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

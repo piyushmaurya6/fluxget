@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxGet — Download sent</title>
+  <link rel="stylesheet" href="theme-tokens.css" />
+  <style>
+    :root {
+      --bg: var(--bg-canvas);
+      --surface: var(--bg-surface);
+      --text: var(--text-1);
+      --accent-hover: var(--accent);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+      font-size: 13px;
+    }
+    .card {
+      width: min(380px, 90vw);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 24px 20px;
+      text-align: center;
+    }
+    .mark {
+      width: 40px;
+      height: 40px;
+      margin: 0 auto 12px;
+      display: block;
+    }
+    h1 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+    p { margin: 0 0 16px; font-size: 12px; color: var(--text-2); }
+    button {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 4px;
+      border: none;
+      background: #c2410c;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #a8380a; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img class="mark" src="icons/icon48.png" alt="FluxGet" />
+    <h1>Download sent to FluxGet</h1>
+    <p id="statusText">Returning to your previous page...</p>
+    <button id="dismissBtn" type="button">Close tab</button>
+  </div>
+  <script src="captured.js"></script>
+</body>
+</html>
