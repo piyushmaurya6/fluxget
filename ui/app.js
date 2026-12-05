@@ -1005,6 +1005,8 @@
     $("set-close-tray").checked = Boolean(state.settings.close_to_tray);
     $("set-bring-front").checked = Boolean(state.settings.bring_to_front_on_capture);
     $("set-confirm-sheet").checked = Boolean(state.settings.show_file_info_dialog);
+    $("set-start-windows").checked = state.settings.start_with_windows !== false;
+    $("set-mini-popup").checked = state.settings.show_mini_download_popup !== false;
     $("upd-current-version").textContent = `v${state.appVersion}`;
     $("upd-repo-input").value = state.settings.github_repo || "piyushmaurya6/fluxget";
     $("upd-auto-check").checked = Boolean(state.settings.auto_check_updates);
@@ -1508,6 +1510,8 @@
             close_to_tray: $("set-close-tray").checked,
             bring_to_front_on_capture: $("set-bring-front").checked,
             show_file_info_dialog: $("set-confirm-sheet").checked,
+            start_with_windows: $("set-start-windows").checked,
+            show_mini_download_popup: $("set-mini-popup").checked,
           }),
         });
         if (res.settings) Object.assign(state.settings, res.settings);

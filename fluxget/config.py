@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import shutil
+import sys
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Dict, List
@@ -51,7 +52,54 @@ def get_default_download_dir() -> Path:
     return p
 
 
-from .runtime import get_app_dir
+from .runtime import get_app_dir, is_frozen
+
+
+AUTOSTART_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
+AUTOSTART_REG_VALUE = "FluxGet"
+
+
+def get_autostart_command() -> str:
+    """Return the Windows Run command used to launch FluxGet minimized at login."""
+    if is_frozen():
+        return f'"{Path(sys.executable).resolve()}" --minimized'
+    exe_path = Path(sys.executable).resolve()
+    pythonw = exe_path.with_name("pythonw.exe")
+    launcher_py = pythonw if pythonw.is_file() else exe_path
+    entry_script = (get_app_dir() / "run_fluxget.py").resolve()
+    return f'"{launcher_py}" "{entry_script}" --minimized'
+
+
+def is_windows_autostart_enabled() -> bool:
+    """Check whether the HKCU Run entry for FluxGet exists."""
+    if sys.platform != "win32" or os.environ.get("FLUXGET_DISABLE_AUTOSTART_REGISTRY") == "1":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_REG_PATH, 0, winreg.KEY_READ) as key:
+            val, _ = winreg.QueryValueEx(key, AUTOSTART_REG_VALUE)
+            return bool(str(val or "").strip())
+    except OSError:
+        return False
+
+
+def sync_windows_autostart(enabled: bool) -> bool:
+    """Register or remove FluxGet's Windows startup HKCU Run registry entry."""
+    if os.environ.get("FLUXGET_DISABLE_AUTOSTART_REGISTRY") == "1" or sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, AUTOSTART_REG_PATH) as key:
+            if enabled:
+                winreg.SetValueEx(key, AUTOSTART_REG_VALUE, 0, winreg.REG_SZ, get_autostart_command())
+            else:
+                try:
+                    winreg.DeleteValue(key, AUTOSTART_REG_VALUE)
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError:
+        return False
 
 
 def find_ffmpeg() -> str:
@@ -157,6 +205,8 @@ class FluxConfig:
     show_file_info_dialog: bool = True
     show_progress_dialog: bool = False
     show_complete_dialog: bool = False
+    show_mini_download_popup: bool = True
+    start_with_windows: bool = True
     prefetch_in_dialog: bool = True
     skip_dialog_categories: List[str] = field(default_factory=list)
     sound_on_complete: bool = True

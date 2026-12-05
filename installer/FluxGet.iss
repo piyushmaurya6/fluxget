@@ -1,6 +1,6 @@
 ; FluxGet Windows Installer Script (Inno Setup 6)
 #define MyAppName "FluxGet"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "FluxGet Contributors"
 #define MyAppURL "https://github.com/piyushmaurya6/fluxget"
 #define MyAppExeName "FluxGet.exe"
@@ -32,7 +32,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "autostart"; Description: "Launch FluxGet minimized in system tray when Windows starts"; GroupDescription: "Startup:"
+Name: "autostart"; Description: "Launch FluxGet minimized in system tray when Windows starts"; GroupDescription: "Startup:"; Flags: checkedonce
 
 [Files]
 Source: "..\dist\FluxGet\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

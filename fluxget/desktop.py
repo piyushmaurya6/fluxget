@@ -21,7 +21,7 @@ from typing import Any, Callable, Deque, Dict, Optional, Tuple
 
 import uvicorn
 
-from .config import DEFAULT_HOST, DEFAULT_PORT, FluxConfig
+from .config import DEFAULT_HOST, DEFAULT_PORT, FluxConfig, sync_windows_autostart
 from .manager import DownloadManager
 from .queue_manager import ACTIVE_STATUSES
 from .runtime import (
@@ -388,6 +388,8 @@ class PopupWindowManager:
         self._enabled = False
         self._quitting = False
         self._windows: Dict[str, Any] = {}  # key -> webview.Window
+        self._mini_current_id: Optional[str] = None
+        self._mini_dismissed_ids: set[str] = set()
         self._recent_progress_starts: Deque[float] = collections.deque(maxlen=16)
         self._queue: queue.Queue[Optional[Tuple[str, Dict[str, Any]]]] = queue.Queue()
         self._worker = threading.Thread(target=self._worker_loop, name="fluxget-popups", daemon=True)
@@ -421,6 +423,10 @@ class PopupWindowManager:
             self._queue.put((event_type, dict(dl_dict or {})))
         elif event_type == "complete" and getattr(self._cfg, "show_complete_dialog", False):
             self._queue.put((event_type, dict(dl_dict or {})))
+        elif event_type == "mini_progress" and getattr(self._cfg, "show_mini_download_popup", True):
+            self._queue.put((event_type, dict(dl_dict or {})))
+        elif event_type == "mini_complete" and getattr(self._cfg, "show_mini_download_popup", True):
+            self._queue.put((event_type, dict(dl_dict or {})))
 
     def _worker_loop(self) -> None:
         while not self._quitting:
@@ -435,6 +441,10 @@ class PopupWindowManager:
                     self._open_progress(dl)
                 elif event_type == "complete":
                     self._open_complete(dl)
+                elif event_type == "mini_progress":
+                    self._open_mini_popup(dl)
+                elif event_type == "mini_complete":
+                    self._schedule_mini_autoclose(dl)
             except Exception:
                 pass
 
@@ -486,30 +496,44 @@ class PopupWindowManager:
         focus: bool,
         resizable: bool = False,
         unpin_after: float = 0.0,
+        frameless: bool = False,
+        easy_drag: bool = True,
+        custom_on_close: Optional[Callable[[], None]] = None,
     ) -> None:
         if self._focus_existing(key):
             return
         import webview  # type: ignore[import-not-found]
 
+        def _handle_bridge_close() -> None:
+            with self._lock:
+                self._windows.pop(key, None)
+            if custom_on_close is not None:
+                try:
+                    custom_on_close()
+                except Exception:
+                    pass
+
         bridge = DialogWindowBridge(
             self._cfg,
             on_focus_main=self._on_focus_main,
             on_quit_app=self._on_quit_app,
-            on_close=lambda: self._windows.pop(key, None),
+            on_close=_handle_bridge_close,
         )
-        win = webview.create_window(
-            title,
-            url,
-            js_api=bridge,
-            width=width,
-            height=height,
-            x=x,
-            y=y,
-            resizable=resizable,
-            on_top=on_top,
-            focus=focus,
-            background_color=self._bg_hex(),
-        )
+        win_kwargs: Dict[str, Any] = {
+            "js_api": bridge,
+            "width": width,
+            "height": height,
+            "x": x,
+            "y": y,
+            "resizable": resizable,
+            "on_top": on_top,
+            "focus": focus,
+            "background_color": self._bg_hex(),
+        }
+        if frameless:
+            win_kwargs["frameless"] = True
+            win_kwargs["easy_drag"] = easy_drag
+        win = webview.create_window(title, url, **win_kwargs)
         if win is None:
             return
         bridge.attach_window(win)
@@ -517,6 +541,11 @@ class PopupWindowManager:
         def _on_closed() -> None:
             with self._lock:
                 self._windows.pop(key, None)
+            if custom_on_close is not None:
+                try:
+                    custom_on_close()
+                except Exception:
+                    pass
 
         try:
             win.events.closed += _on_closed
@@ -636,6 +665,80 @@ class PopupWindowManager:
             focus=False,  # Spec §5.4: must never steal typing focus
             resizable=False,
         )
+
+    def _open_mini_popup(self, dl: Dict[str, Any]) -> None:
+        dl_id = str(dl.get("id") or "")
+        if not dl_id or dl_id in self._mini_dismissed_ids:
+            return
+
+        with self._lock:
+            existing = self._windows.get("mini:current")
+            cur_id = self._mini_current_id
+
+        if existing is not None:
+            if cur_id == dl_id:
+                return
+            try:
+                existing.evaluate_js(
+                    f"window.FluxMiniPopup && window.FluxMiniPopup.retarget({json.dumps(dl_id)})"
+                )
+                with self._lock:
+                    self._mini_current_id = dl_id
+                return
+            except Exception:
+                self._close_key("mini:current")
+
+        left, top, right, bottom = _get_work_area()
+        w, h = 428, 282
+        x = max(left + 12, right - w - 16)
+        y = max(top + 12, bottom - h - 16)
+        name = str(dl.get("filename") or "Downloading")
+        url = f"{self._base_url}/mini-popup.html?id={dl_id}"
+
+        with self._lock:
+            self._mini_current_id = dl_id
+
+        def _on_mini_closed() -> None:
+            with self._lock:
+                if self._mini_current_id == dl_id:
+                    self._mini_dismissed_ids.add(dl_id)
+                    self._mini_current_id = None
+
+        self._spawn_window(
+            "mini:current",
+            f"FluxGet · {name}",
+            url,
+            w,
+            h,
+            x,
+            y,
+            on_top=True,
+            focus=False,
+            resizable=False,
+            frameless=True,
+            easy_drag=False,
+            custom_on_close=_on_mini_closed,
+        )
+
+    def _schedule_mini_autoclose(self, dl: Dict[str, Any]) -> None:
+        dl_id = str(dl.get("id") or "")
+        if not dl_id:
+            return
+
+        def _fallback_close() -> None:
+            with self._lock:
+                should_close = self._mini_current_id == dl_id and "mini:current" in self._windows
+                if should_close:
+                    self._mini_current_id = None
+            if should_close:
+                self._close_key("mini:current")
+
+        with self._lock:
+            is_tracking = self._mini_current_id == dl_id
+        if is_tracking:
+            t = threading.Timer(3.2, _fallback_close)
+            t.daemon = True
+            t.start()
 
 
 def _run_desktop_ui(
@@ -853,6 +956,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     mutex_handle: Optional[int] = None
     if not args.headless and not args.daemon:
+        sync_windows_autostart(bool(getattr(cfg, "start_with_windows", True)))
         mutex_handle = acquire_single_instance_mutex()
         if mutex_handle is None:
             _notify_existing_instance(cfg, args.host, args.port)

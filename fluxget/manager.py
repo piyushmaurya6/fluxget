@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 
 from . import __version__
 from .categorizer import categorize_file, infer_filename
-from .config import FluxConfig, normalize_theme
+from .config import FluxConfig, normalize_theme, sync_windows_autostart
 from .downloader import HttpDownloader, _parse_content_range_total
 from .ftp_downloader import FtpDownloader
 from .limiter import BandwidthLimiter, QuotaExceededError
@@ -861,6 +861,8 @@ class DownloadManager:
         self._active_downloads[dl.id] = dl
         if self.cfg.show_progress_dialog:
             self._emit_ui_event("progress", dl)
+        if getattr(self.cfg, "show_mini_download_popup", True):
+            self._emit_ui_event("mini_progress", dl)
         task = asyncio.create_task(
             self._run_download_task(dl, pause_ev, cancel_ev),
             name=f"fluxget-dl-{dl.id}",
@@ -919,6 +921,8 @@ class DownloadManager:
                     await self._broadcast({"type": "updated", "download": latest.to_dict()})
                     if latest.status == "completed" and self.cfg.show_complete_dialog:
                         self._emit_ui_event("complete", latest)
+                    if latest.status == "completed" and getattr(self.cfg, "show_mini_download_popup", True):
+                        self._emit_ui_event("mini_complete", latest)
                 if not self._stop_event.is_set():
                     asyncio.create_task(self.dispatch_queues())
 
@@ -1015,6 +1019,8 @@ class DownloadManager:
             "show_file_info_dialog",
             "show_progress_dialog",
             "show_complete_dialog",
+            "show_mini_download_popup",
+            "start_with_windows",
             "prefetch_in_dialog",
             "skip_dialog_categories",
             "sound_on_complete",
@@ -1042,6 +1048,10 @@ class DownloadManager:
         self.cfg.retry_max = max(0, int(self.cfg.retry_max))
         self.cfg.global_speed_limit_bps = max(0, int(self.cfg.global_speed_limit_bps))
         self.cfg.hourly_quota_bytes = max(0, int(self.cfg.hourly_quota_bytes))
+        self.cfg.show_mini_download_popup = bool(getattr(self.cfg, "show_mini_download_popup", True))
+        self.cfg.start_with_windows = bool(getattr(self.cfg, "start_with_windows", True))
+        if "start_with_windows" in updates:
+            sync_windows_autostart(self.cfg.start_with_windows)
         self.cfg.save()
 
         self.limiter.set_global_limit(self.cfg.global_speed_limit_bps)

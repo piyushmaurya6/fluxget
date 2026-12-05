@@ -80,6 +80,7 @@ def test_check_github_release_mocked_responses():
 
 def test_v2_static_assets_and_theme_settings(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("FLUXGET_DISABLE_AUTO_UPDATE_CHECK", "1")
+    monkeypatch.setenv("FLUXGET_DISABLE_AUTOSTART_REGISTRY", "1")
     monkeypatch.setenv("FLUXGET_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FLUXGET_DOWNLOAD_DIR", str(tmp_path / "dl"))
 
@@ -89,6 +90,10 @@ def test_v2_static_assets_and_theme_settings(tmp_path: Path, monkeypatch):
             temp_dir=str(tmp_path / "parts"),
             api_token="test-token-v2",
         )
+        assert cfg.start_with_windows is True
+        assert cfg.show_mini_download_popup is True
+        assert __version__ == "1.1.0"
+
         store = FluxStore(tmp_path / "fluxget.db")
         mgr = DownloadManager(cfg=cfg, store=store)
         app = create_app(mgr)
@@ -96,9 +101,36 @@ def test_v2_static_assets_and_theme_settings(tmp_path: Path, monkeypatch):
 
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
-            for path in ("/", "/styles.css", "/app.js", "/icons.js", "/theme-tokens.css", "/theme-tokens.json"):
+            for path in ("/", "/mini-popup.html", "/styles.css", "/app.js", "/icons.js", "/theme-tokens.css", "/theme-tokens.json"):
                 r = await client.get(path)
                 assert r.status_code == 200, f"{path} failed with {r.status_code}"
+                if path == "/mini-popup.html":
+                    assert "btn-close-popup" in r.text
+                    assert "FluxMiniPopup" in r.text
+                    assert "theme-tokens.css" in r.text
+
+            sync_calls = []
+            monkeypatch.setattr("fluxget.manager.sync_windows_autostart", lambda val: sync_calls.append(val) or True)
+
+            r_toggle = await client.put(
+                "/api/settings",
+                headers=headers,
+                json={"start_with_windows": False, "show_mini_download_popup": False},
+            )
+            assert r_toggle.status_code == 200
+            toggled = r_toggle.json()["settings"]
+            assert toggled["start_with_windows"] is False
+            assert toggled["show_mini_download_popup"] is False
+            assert sync_calls == [False]
+
+            r_toggle_on = await client.put(
+                "/api/settings",
+                headers=headers,
+                json={"start_with_windows": True, "show_mini_download_popup": True},
+            )
+            assert r_toggle_on.status_code == 200
+            assert r_toggle_on.json()["settings"]["start_with_windows"] is True
+            assert sync_calls == [False, True]
 
             for th in VALID_THEMES:
                 r = await client.put("/api/settings", headers=headers, json={"theme": th, "layout_mode": "cards", "github_repo": "octocat/fluxget"})
@@ -123,5 +155,69 @@ def test_v2_static_assets_and_theme_settings(tmp_path: Path, monkeypatch):
                 assert upd["update_available"] is False
 
         await mgr.shutdown()
+
+    asyncio.run(_run())
+
+
+def test_mini_popup_ui_events(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("FLUXGET_DISABLE_AUTO_UPDATE_CHECK", "1")
+    monkeypatch.setenv("FLUXGET_DISABLE_AUTOSTART_REGISTRY", "1")
+    monkeypatch.setenv("FLUXGET_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("FLUXGET_DOWNLOAD_DIR", str(tmp_path / "dl"))
+
+    from aiohttp import web
+
+    async def _run():
+        payload = b"FluxGet v1.1.0 mini popup verification payload " * 64
+
+        async def handle_file(_req):
+            return web.Response(body=payload, headers={"Content-Disposition": 'attachment; filename="mini_test.bin"'})
+
+        srv = web.Application()
+        srv.router.add_get("/mini_test.bin", handle_file)
+        runner = web.AppRunner(srv)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+
+        events = []
+        cfg = FluxConfig(
+            download_dir=str(tmp_path / "dl"),
+            temp_dir=str(tmp_path / "parts"),
+            api_token="test-token-mini",
+            show_mini_download_popup=True,
+        )
+        store = FluxStore(tmp_path / "fluxget.db")
+        mgr = DownloadManager(cfg=cfg, store=store)
+        mgr.register_ui_callback(lambda ev, dl: events.append((ev, dl.get("id"), dl.get("status"))))
+        await mgr.start()
+
+        dl = await mgr.add_download(url=f"http://127.0.0.1:{port}/mini_test.bin", auto_start=True)
+        for _ in range(50):
+            rec = mgr.store.get_download(dl.id)
+            if rec and rec.status == "completed":
+                break
+            await asyncio.sleep(0.05)
+
+        ev_names = [e[0] for e in events]
+        assert "mini_progress" in ev_names
+        assert "mini_complete" in ev_names
+
+        events.clear()
+        mgr.update_settings({"show_mini_download_popup": False})
+        dl2 = await mgr.add_download(url=f"http://127.0.0.1:{port}/mini_test.bin", auto_start=True)
+        for _ in range(50):
+            rec = mgr.store.get_download(dl2.id)
+            if rec and rec.status == "completed":
+                break
+            await asyncio.sleep(0.05)
+
+        ev_names2 = [e[0] for e in events]
+        assert "mini_progress" not in ev_names2
+        assert "mini_complete" not in ev_names2
+
+        await mgr.shutdown()
+        await runner.cleanup()
 
     asyncio.run(_run())

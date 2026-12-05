@@ -910,6 +910,13 @@ def create_app(
             return FileResponse(p, media_type="application/javascript")
         raise HTTPException(status_code=404, detail="dialog.js not found")
 
+    @app.get("/mini-popup.html", include_in_schema=False)
+    async def serve_mini_popup_html() -> Response:
+        p = ui_dir / "mini-popup.html"
+        if p.is_file():
+            return FileResponse(p, media_type="text/html")
+        raise HTTPException(status_code=404, detail="mini-popup.html not found")
+
     @app.get("/icon.png", include_in_schema=False)
     async def serve_ui_icon() -> Response:
         p = ui_dir / "icon.png"

@@ -9,7 +9,7 @@
 **Modern multi-connection download accelerator for Windows 10/11 & Chrome/Edge MV3 — zero Win32 clutter, 8× dynamic range segmentation, 6 built-in themes, and direct GitHub release auto-updates.**
 
 <p>
-  <a href="https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Setup-1.0.0.exe"><img src="https://img.shields.io/badge/Download-FluxGet--Setup--1.0.0.exe-FF6B2C?style=for-the-badge&logo=windows&logoColor=white" alt="Download FluxGet-Setup-1.0.0.exe" /></a>
+  <a href="https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Setup-1.1.0.exe"><img src="https://img.shields.io/badge/Download-FluxGet--Setup--1.1.0.exe-FF6B2C?style=for-the-badge&logo=windows&logoColor=white" alt="Download FluxGet-Setup-1.1.0.exe" /></a>
   <a href="https://piyushmaurya6.github.io/fluxget/"><img src="https://img.shields.io/badge/Website-Live%20Showcase-38BDF8?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Website" /></a>
   <a href="https://github.com/piyushmaurya6/fluxget/releases/latest"><img src="https://img.shields.io/github/v/release/piyushmaurya6/fluxget?style=for-the-badge&label=Version&color=22C55E" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-A78BFA?style=for-the-badge" alt="License" /></a>
@@ -46,18 +46,19 @@
 
 | Package | Platform | Contents & Direct Download |
 | :--- | :--- | :--- |
-| **`FluxGet-Setup-1.0.0.exe`** *(Recommended)* | Windows 10 / 11 (64-bit) | [**⬇ Download Installer (`FluxGet-Setup-1.0.0.exe`)**](https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Setup-1.0.0.exe) — Installs `FluxGet.exe`, `FluxGetNativeHost.exe`, Start Menu/Desktop shortcuts, and Chrome/Edge Native Messaging keys (per-user, no admin required). |
+| **`FluxGet-Setup-1.1.0.exe`** *(Recommended)* | Windows 10 / 11 (64-bit) | [**⬇ Download Installer (`FluxGet-Setup-1.1.0.exe`)**](https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Setup-1.1.0.exe) — Installs `FluxGet.exe`, `FluxGetNativeHost.exe`, Windows startup tray autostart, Start Menu/Desktop shortcuts, and Chrome/Edge Native Messaging keys (per-user, no admin required). |
 | **`FluxGet-Portable-win64.zip`** | Windows 10 / 11 (64-bit) | [**⬇ Download Portable Bundle (`.zip`)**](https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Portable-win64.zip) — Self-contained `FluxGet.exe`, `FluxGetNativeHost.exe`, and `extension/`. |
 | **`FluxGet-Chrome-Extension.zip`** | Chrome / Edge / Brave (MV3) | [**⬇ Download MV3 Extension (`.zip`)**](https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Chrome-Extension.zip) — Companion video/stream sniffer, download interceptor, and batch link grabber. |
 
-1. Download and run **`FluxGet-Setup-1.0.0.exe`**.
-2. Launch **FluxGet** from your Start Menu or Desktop shortcut.
+1. Download and run **`FluxGet-Setup-1.1.0.exe`**.
+2. **FluxGet** launches automatically minimized in your system tray on Windows login (toggleable anytime in **Settings → Engine & Behavior**).
 3. Future versions are automatically checked via **Settings → GitHub Updates** (`piyushmaurya6/fluxget`).
 
 ---
 
 ## ✨ Key Features
 
+- **Auto-Closing Floating Download Popup & Windows Autostart (`v1.1.0`)** — Shows a single sleek, theme-matched bottom-right telemetry card (filename, speed, ETA, streams, segments, save folder, `Pause`, and `×` dismiss) while downloading and closes automatically once completed, plus tray autostart on Windows login.
 - **8× Dynamic Multi-Connection Segmentation** — Probes byte ranges (`Accept-Ranges`), splits active transfers across up to 32 parallel streams, bisects remaining chunks dynamically when fast connections finish early, and tracks every byte offset safely in **SQLite WAL**.
 - **Modern 3-Zone Workspace & Inspector Drawer** — Frameless unified header, 240 px sidebar with **Live Speed Sparkline** + disk free space, switchable **Spacious List** and **Airy Cards** layouts, and a right-side **Inspector Drawer** showing live **Dynamic Segments** and ETA (zero Win32 menu bars or popup storms).
 - **6 Instant Runtime Themes** — Switch between **Obsidian Precision**, **Fluent Mica**, **Calm Daylight**, **Aurora Glass**, **Nordic Slate**, and **Warm Studio** via the Themes studio or `Ctrl+K` Command Palette.

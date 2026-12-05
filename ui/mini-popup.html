@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxGet — Live Download</title>
+  <link rel="icon" href="/icon.png" />
+  <link rel="stylesheet" href="/theme-tokens.css" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-canvas);
+      color: var(--text-1);
+      font-family: var(--font-sans, "Inter", "Segoe UI", system-ui, sans-serif);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    button {
+      font-family: inherit;
+      color: inherit;
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+    .font-mono-num {
+      font-family: var(--font-mono, "JetBrains Mono", Consolas, monospace);
+      font-variant-numeric: tabular-nums;
+    }
+    .mini-shell {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px 14px 12px;
+      background-color: var(--bg-canvas);
+      background-image: var(--mesh-bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      gap: 10px;
+    }
+    .mini-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 26px;
+    }
+    .mini-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+      cursor: grab;
+    }
+    .mini-logo {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--accent);
+      color: var(--accent-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 2px 10px var(--accent-glow);
+    }
+    .mini-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text-1);
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 500;
+      background: var(--accent-soft);
+      color: var(--accent);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .status-pill.is-completed { background: var(--success-soft); color: var(--success); }
+    .status-pill.is-paused { background: var(--warning-soft); color: var(--warning); }
+    .status-pill.is-error { background: var(--danger-soft); color: var(--danger); }
+
+    .header-btns {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-2);
+      background: transparent;
+      border: 1px solid transparent;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+    .icon-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-1);
+      border-color: var(--border);
+    }
+    .icon-btn.close-btn:hover {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: transparent;
+    }
+
+    .file-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+    .cat-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--border);
+    }
+    .file-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .file-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.3;
+    }
+    .file-sub {
+      font-size: 11.5px;
+      color: var(--text-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+    .pct-box {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .pct-val {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+      color: var(--text-1);
+    }
+    .speed-val {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-top: 2px;
+    }
+    .speed-val.is-completed { color: var(--success); }
+
+    .bars-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 9999px;
+      background: var(--bg-elevated);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 9999px;
+      background: var(--accent);
+      transition: width 180ms linear, background-color 180ms ease;
+    }
+    .progress-fill.is-completed { background: var(--success); }
+    .progress-fill.is-paused { background: var(--warning); }
+    .progress-fill.is-error { background: var(--danger); }
+
+    .segments-bar {
+      display: flex;
+      gap: 2px;
+      width: 100%;
+      height: 4px;
+    }
+    .seg-cell {
+      flex: 1;
+      height: 100%;
+      border-radius: 2px;
+      background: var(--bg-elevated);
+      overflow: hidden;
+    }
+    .seg-fill {
+      height: 100%;
+      background: var(--accent);
+      opacity: 0.72;
+      transition: width 180ms linear;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 0.85fr 1fr;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+    }
+    .stat-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-3);
+      margin-bottom: 2px;
+    }
+    .stat-value {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 2px;
+    }
+    .footer-note {
+      font-size: 11px;
+      color: var(--text-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .footer-note.is-closing {
+      color: var(--success);
+      font-weight: 500;
+    }
+    .footer-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .mini-btn {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-1);
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+    .mini-btn:hover { background: var(--bg-hover); }
+    .mini-btn.primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: transparent;
+    }
+    .mini-btn.primary:hover { filter: brightness(1.06); }
+  </style>
+</head>
+<body data-closed="false">
+  <div class="mini-shell">
+    <div class="mini-header">
+      <div class="mini-brand pywebview-drag-region" title="Drag to reposition">
+        <div class="mini-logo">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="6" y="4" width="2.2" height="9" rx="1" fill="currentColor" opacity="0.65" />
+            <rect x="9.5" y="7" width="2.2" height="6" rx="1" fill="currentColor" opacity="0.85" />
+            <rect x="13" y="2.5" width="2.2" height="10.5" rx="1" fill="currentColor" />
+            <rect x="16.5" y="5.5" width="2.2" height="7.5" rx="1" fill="currentColor" opacity="0.75" />
+            <path d="M5.5 14.5H18.5L12 21.5L5.5 14.5Z" fill="currentColor" />
+          </svg>
+        </div>
+        <span class="mini-title">fluxget</span>
+        <span id="status-pill" class="status-pill">Starting…</span>
+      </div>
+
+      <div class="header-btns">
+        <button id="btn-open-main" class="icon-btn" type="button" title="Open FluxGet Workspace" aria-label="Open FluxGet">
+          <i data-lucide="external-link" style="width:14px;height:14px;"></i>
+        </button>
+        <button id="btn-close-popup" class="icon-btn close-btn" type="button" title="Close popup" aria-label="Close popup">
+          <i data-lucide="x" style="width:15px;height:15px;"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="file-row">
+      <div id="cat-badge" class="cat-badge">
+        <i id="cat-icon" data-lucide="file" style="width:19px;height:19px;"></i>
+      </div>
+      <div class="file-meta">
+        <div id="dl-filename" class="file-name">Connecting to FluxGet…</div>
+        <div id="dl-submeta" class="file-sub">Waiting for transfer telemetry</div>
+      </div>
+      <div class="pct-box">
+        <div id="dl-pct" class="pct-val font-mono-num">0.0%</div>
+        <div id="dl-speed" class="speed-val font-mono-num">—</div>
+      </div>
+    </div>
+
+    <div class="bars-wrap">
+      <div class="progress-track">
+        <div id="dl-bar" class="progress-fill"></div>
+      </div>
+      <div id="segments-bar" class="segments-bar" aria-label="Dynamic byte segments"></div>
+    </div>
+
+    <div class="stats-grid">
+      <div>
+        <div class="stat-label">Transferred</div>
+        <div id="stat-bytes" class="stat-value font-mono-num">0 B / —</div>
+      </div>
+      <div>
+        <div class="stat-label">ETA · Streams</div>
+        <div id="stat-eta" class="stat-value font-mono-num">—</div>
+      </div>
+      <div>
+        <div class="stat-label">Save Folder</div>
+        <div id="stat-folder" class="stat-value">Downloads</div>
+      </div>
+    </div>
+
+    <div class="mini-footer">
+      <div id="footer-note" class="footer-note">Auto-closes when download completes</div>
+      <div class="footer-actions">
+        <button id="btn-secondary-action" class="mini-btn" type="button">Cancel</button>
+        <button id="btn-primary-action" class="mini-btn primary" type="button">Pause</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/icons.js"></script>
+  <script>
+    (() => {
+      const VALID_THEMES = new Set(["obsidian", "fluent", "daylight", "aurora", "nordic", "studio"]);
+      const ACTIVE_SET = new Set(["downloading", "probing", "merging"]);
+      const params = new URLSearchParams(window.location.search);
+
+      let targetId = params.get("id") || "";
+      let apiToken = "";
+      let ws = null;
+      let currentDl = null;
+      let autoCloseTimer = null;
+      let dismissed = false;
+
+      const $ = (id) => document.getElementById(id);
+
+      function applyTheme(t) {
+        const clean = VALID_THEMES.has(String(t || "").toLowerCase()) ? String(t).toLowerCase() : "obsidian";
+        document.documentElement.setAttribute("data-theme", clean);
+      }
+
+      function catIconName(cat) {
+        switch (String(cat || "").toLowerCase()) {
+          case "video": return "film";
+          case "compressed": return "archive";
+          case "programs": return "package";
+          case "documents": return "file-text";
+          case "music": return "music";
+          default: return "file";
+        }
+      }
+
+      function formatBytes(bytes) {
+        const n = Number(bytes);
+        if (!Number.isFinite(n) || n < 0) return "—";
+        if (n === 0) return "0 B";
+        const u = ["B", "KB", "MB", "GB", "TB"];
+        let v = n;
+        let i = 0;
+        while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+        const dec = i === 0 ? 0 : v >= 10 ? 1 : 2;
+        return `${Number(v.toFixed(dec))} ${u[i]}`;
+      }
+
+      function formatSpeed(bps) {
+        const n = Number(bps || 0);
+        if (!Number.isFinite(n) || n <= 0) return "0 B/s";
+        const kbps = n / 1024;
+        if (kbps < 1024) return `${kbps.toFixed(kbps >= 10 ? 0 : 1)} KB/s`;
+        return `${(kbps / 1024).toFixed(1)} MB/s`;
+      }
+
+      function formatEta(secs) {
+        const s = Number(secs);
+        if (!Number.isFinite(s) || s < 0) return "—";
+        if (s < 1) return "<1s left";
+        if (s < 60) return `${Math.ceil(s)}s left`;
+        const m = Math.floor(s / 60);
+        const rem = Math.ceil(s % 60);
+        if (m < 60) return `${m}m ${rem}s`;
+        const h = Math.floor(m / 60);
+        return `${h}h ${m % 60}m`;
+      }
+
+      function shortFolder(pathStr) {
+        const clean = String(pathStr || "").replace(/[\\/]+$/, "");
+        if (!clean) return "Downloads";
+        const parts = clean.split(/[\\/]/).filter(Boolean);
+        return parts[parts.length - 1] || clean;
+      }
+
+      function dismissPopup(manual = true) {
+        if (dismissed) return;
+        dismissed = true;
+        if (autoCloseTimer) {
+          clearTimeout(autoCloseTimer);
+          autoCloseTimer = null;
+        }
+        window.__fluxgetMiniClosed = true;
+        document.body.setAttribute("data-closed", "true");
+        if (ws) {
+          try { ws.close(); } catch (_) {}
+          ws = null;
+        }
+        try {
+          if (window.pywebview?.api?.close_self) {
+            window.pywebview.api.close_self();
+          } else if (manual || !window.__fluxgetStayOpenInBrowserTest) {
+            window.close();
+          }
+        } catch (_) {}
+      }
+
+      async function apiFetch(path, opts = {}) {
+        const headers = { ...(opts.headers || {}) };
+        if (apiToken) headers["X-FluxGet-Token"] = apiToken;
+        if (opts.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+        const res = await fetch(path, { ...opts, headers });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      }
+
+      function renderSegments(dl) {
+        const bar = $("segments-bar");
+        if (!bar) return;
+        const segs = Array.isArray(dl.segments) ? dl.segments : [];
+        if (!segs.length) {
+          bar.innerHTML = `<div class="seg-cell"><div class="seg-fill" style="width:${dl.status === "completed" ? 100 : 0}%"></div></div>`;
+          return;
+        }
+        bar.innerHTML = segs.slice(0, 16).map((s) => {
+          const start = Number(s.start_byte || 0);
+          const end = Number(s.end_byte || 0);
+          const cur = Number(s.current_byte || start);
+          const span = Math.max(1, end - start + 1);
+          const pct = dl.status === "completed" ? 100 : Math.max(0, Math.min(100, ((cur - start) / span) * 100));
+          return `<div class="seg-cell"><div class="seg-fill" style="width:${pct.toFixed(1)}%"></div></div>`;
+        }).join("");
+      }
+
+      function renderDownload(dl) {
+        if (!dl) return;
+        currentDl = dl;
+        const total = Number(dl.total_bytes || -1);
+        const done = Math.max(0, Number(dl.downloaded_bytes || 0));
+        const pct = dl.status === "completed"
+          ? 100
+          : total > 0
+            ? Math.max(0, Math.min(100, (done / total) * 100))
+            : 0;
+
+        let host = "";
+        try { host = new URL(dl.url).hostname; } catch (_) { host = dl.url || ""; }
+
+        const activeStreams = Array.isArray(dl.segments)
+          ? Math.max(1, dl.segments.filter((s) => s.status === "active").length || dl.segments.length)
+          : Math.max(1, Number(dl.max_connections || 1));
+
+        $("dl-filename").textContent = dl.filename || "Download";
+        $("dl-filename").title = dl.filename || "";
+        $("dl-submeta").textContent = `${host || "Direct"}${dl.category ? ` · ${dl.category}` : ""}`;
+        $("dl-pct").textContent = `${pct.toFixed(pct >= 100 ? 0 : 1)}%`;
+
+        const pill = $("status-pill");
+        const bar = $("dl-bar");
+        const speedEl = $("dl-speed");
+        const noteEl = $("footer-note");
+        const primBtn = $("btn-primary-action");
+        const secBtn = $("btn-secondary-action");
+
+        pill.className = "status-pill";
+        bar.className = "progress-fill";
+        speedEl.className = "speed-val font-mono-num";
+        noteEl.className = "footer-note";
+
+        if (dl.status === "completed") {
+          pill.classList.add("is-completed");
+          pill.textContent = "Completed ✓";
+          bar.classList.add("is-completed");
+          bar.style.width = "100%";
+          speedEl.classList.add("is-completed");
+          speedEl.textContent = "Done";
+          $("stat-eta").textContent = "Complete";
+          noteEl.classList.add("is-closing");
+          noteEl.textContent = "Completed · Closing automatically…";
+          primBtn.textContent = "Open File";
+          secBtn.textContent = "Folder";
+          if (!autoCloseTimer && !dismissed) {
+            autoCloseTimer = setTimeout(() => dismissPopup(false), 1800);
+          }
+        } else if (dl.status === "paused" || dl.status === "queued") {
+          if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+          pill.classList.add("is-paused");
+          pill.textContent = dl.status === "queued" ? "Queued" : "Paused";
+          bar.classList.add("is-paused");
+          bar.style.width = `${pct.toFixed(1)}%`;
+          speedEl.textContent = "Paused";
+          $("stat-eta").textContent = `— · ${activeStreams}x`;
+          noteEl.textContent = "Paused · Click Resume or × to dismiss";
+          primBtn.textContent = "Resume";
+          secBtn.textContent = "Cancel";
+        } else if (dl.status === "error" || dl.status === "expired") {
+          if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+          pill.classList.add("is-error");
+          pill.textContent = dl.status === "expired" ? "Link expired" : "Error";
+          bar.classList.add("is-error");
+          bar.style.width = `${pct.toFixed(1)}%`;
+          speedEl.textContent = "Stopped";
+          $("stat-eta").textContent = "Failed";
+          noteEl.textContent = dl.error_message || "Transfer stopped";
+          primBtn.textContent = "Retry";
+          secBtn.textContent = "Dismiss";
+        } else {
+          if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+          const label = dl.status === "probing"
+            ? "Probing…"
+            : dl.status === "merging"
+              ? "Merging…"
+              : `Downloading · ${activeStreams} stream${activeStreams === 1 ? "" : "s"}`;
+          pill.textContent = label;
+          bar.style.width = `${Math.max(pct, dl.status === "downloading" ? 2 : 0).toFixed(1)}%`;
+          speedEl.textContent = formatSpeed(dl.speed_bps);
+          $("stat-eta").textContent = `${formatEta(dl.eta_seconds)} · ${activeStreams}x`;
+          noteEl.textContent = "Auto-closes when download completes";
+          primBtn.textContent = "Pause";
+          secBtn.textContent = "Cancel";
+        }
+
+        $("stat-bytes").textContent = total > 0 ? `${formatBytes(done)} / ${formatBytes(total)}` : formatBytes(done);
+        const saveDir = dl.save_dir || (dl.final_path ? dl.final_path.replace(/[\\/][^\\/]+$/, "") : "");
+        $("stat-folder").textContent = shortFolder(saveDir);
+        $("stat-folder").title = saveDir || "";
+
+        const iconName = catIconName(dl.category);
+        $("cat-badge").innerHTML = window.FluxIcons.svg(iconName, "icon-svg", "width:19px;height:19px;");
+        renderSegments(dl);
+      }
+
+      async function loadCurrentDownload() {
+        try {
+          if (targetId) {
+            const res = await apiFetch(`/api/downloads/${encodeURIComponent(targetId)}`);
+            if (res.download) renderDownload(res.download);
+          } else {
+            const res = await apiFetch("/api/downloads");
+            const list = res.downloads || [];
+            const active = list.find((d) => ACTIVE_SET.has(d.status)) || list[0];
+            if (active) {
+              targetId = active.id;
+              renderDownload(active);
+            }
+          }
+        } catch (_) {}
+      }
+
+      function connectWs() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        ws = new WebSocket(`${proto}//${location.host}/ws?token=${encodeURIComponent(apiToken)}`);
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === "snapshot" && Array.isArray(msg.downloads)) {
+              const found = targetId
+                ? msg.downloads.find((d) => d.id === targetId)
+                : (msg.downloads.find((d) => ACTIVE_SET.has(d.status)) || msg.downloads[0]);
+              if (found) {
+                targetId = found.id;
+                renderDownload(found);
+              }
+            } else if ((msg.type === "progress" || msg.type === "updated") && msg.download) {
+              if (!targetId) targetId = msg.download.id;
+              if (msg.download.id === targetId) renderDownload(msg.download);
+            } else if (msg.type === "settings" && msg.settings?.theme) {
+              applyTheme(msg.settings.theme);
+            }
+          } catch (_) {}
+        };
+        ws.onclose = () => {
+          if (!dismissed) setTimeout(connectWs, 1200);
+        };
+      }
+
+      window.FluxMiniPopup = {
+        retarget(nextId) {
+          if (!nextId) return;
+          if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+          dismissed = false;
+          window.__fluxgetMiniClosed = false;
+          document.body.setAttribute("data-closed", "false");
+          targetId = String(nextId);
+          loadCurrentDownload();
+        },
+        getState() {
+          return {
+            targetId,
+            status: currentDl?.status || null,
+            closed: Boolean(window.__fluxgetMiniClosed),
+          };
+        },
+      };
+
+      $("btn-close-popup").addEventListener("click", () => dismissPopup(true));
+      $("btn-open-main").addEventListener("click", () => {
+        if (window.pywebview?.api?.focus_main) {
+          window.pywebview.api.focus_main();
+        } else {
+          window.open("/", "_blank");
+        }
+      });
+
+      $("btn-primary-action").addEventListener("click", async () => {
+        if (!currentDl) return;
+        try {
+          if (currentDl.status === "completed") {
+            if (window.pywebview?.api?.open_file && currentDl.final_path) {
+              await window.pywebview.api.open_file(currentDl.final_path);
+            } else {
+              await apiFetch("/api/native/open-file", { method: "POST", body: JSON.stringify({ download_id: currentDl.id }) });
+            }
+            dismissPopup(true);
+          } else if (ACTIVE_SET.has(currentDl.status)) {
+            const res = await apiFetch(`/api/downloads/${currentDl.id}/pause`, { method: "POST" });
+            if (res.download) renderDownload(res.download);
+          } else if (currentDl.status === "error" || currentDl.status === "expired") {
+            const res = await apiFetch(`/api/downloads/${currentDl.id}/retry`, { method: "POST" });
+            if (res.download) renderDownload(res.download);
+          } else {
+            const res = await apiFetch(`/api/downloads/${currentDl.id}/resume`, { method: "POST" });
+            if (res.download) renderDownload(res.download);
+          }
+        } catch (_) {}
+      });
+
+      $("btn-secondary-action").addEventListener("click", async () => {
+        if (!currentDl) { dismissPopup(true); return; }
+        try {
+          if (currentDl.status === "completed") {
+            if (window.pywebview?.api?.show_in_folder && currentDl.final_path) {
+              await window.pywebview.api.show_in_folder(currentDl.final_path);
+            } else {
+              await apiFetch("/api/native/show-in-folder", { method: "POST", body: JSON.stringify({ download_id: currentDl.id }) });
+            }
+            dismissPopup(true);
+          } else if (ACTIVE_SET.has(currentDl.status) || currentDl.status === "paused" || currentDl.status === "queued") {
+            await apiFetch(`/api/downloads/${currentDl.id}/cancel`, { method: "POST" });
+            dismissPopup(true);
+          } else {
+            dismissPopup(true);
+          }
+        } catch (_) {
+          dismissPopup(true);
+        }
+      });
+
+      async function boot() {
+        window.__fluxgetMiniClosed = false;
+        window.FluxIcons.hydrate(document);
+        try {
+          const bootData = await fetch("/api/bootstrap").then((r) => r.json());
+          apiToken = bootData.api_token || bootData.token || "";
+          try {
+            const setRes = await apiFetch("/api/settings");
+            applyTheme(setRes.settings?.theme || "obsidian");
+          } catch (_) {
+            applyTheme("obsidian");
+          }
+          await loadCurrentDownload();
+          connectWs();
+        } catch (_) {}
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>
