@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -163,6 +164,13 @@ def create_app(
 
         origin = (request.headers.get("origin") or "").strip().lower()
         if origin:
+            is_ext_origin = bool(
+                re.fullmatch(r"chrome-extension://[a-p]{32}", origin)
+                or re.fullmatch(r"extension://[a-z0-9-]+", origin)
+            )
+            if is_ext_origin and (request.headers.get("x-fluxget-extension") or "").strip() == "1":
+                return
+
             parsed = urlparse(origin)
             if (
                 parsed.scheme != "http"
@@ -800,12 +808,33 @@ def create_app(
         else:
             raise HTTPException(status_code=404, detail="Native host executable not found")
 
+        allowed_origins: List[str] = []
+        if manifest_path.is_file():
+            try:
+                existing_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                raw_origins = existing_manifest.get("allowed_origins")
+                if isinstance(raw_origins, list):
+                    for item in raw_origins:
+                        val = str(item or "").strip()
+                        if (
+                            val.startswith("chrome-extension://")
+                            and "replace-with-your-extension-id" not in val
+                            and "EXTENSION_ID_PLACEHOLDER" not in val
+                            and val not in allowed_origins
+                        ):
+                            allowed_origins.append(val)
+            except Exception:
+                pass
+        new_origin = f"chrome-extension://{ext_id}/"
+        if new_origin not in allowed_origins:
+            allowed_origins.append(new_origin)
+
         manifest_data = {
             "name": "com.fluxget.native",
             "description": "FluxGet Native Messaging Host",
             "path": host_path,
             "type": "stdio",
-            "allowed_origins": [f"chrome-extension://{ext_id}/"],
+            "allowed_origins": allowed_origins,
         }
         manifest_path.write_text(json.dumps(manifest_data, indent=2), encoding="utf-8")
 

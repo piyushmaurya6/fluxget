@@ -567,10 +567,51 @@ function mapActionToHttp(action, payload) {
   }
 }
 
-async function sendViaHttp(action, payload, timeoutMs = 6000) {
+async function bootstrapLocalToken(baseUrl) {
+  try {
+    const cleanBase = (baseUrl || settings.apiUrl || DEFAULT_SETTINGS.apiUrl).replace(/\/+$/, "");
+    const resp = await fetch(`${cleanBase}/api/bootstrap`, {
+      method: "GET",
+      headers: {
+        "Accept": "application/json",
+        "X-FluxGet-Extension": "1",
+      },
+    });
+    if (!resp.ok) return false;
+    const data = await resp.json().catch(() => ({}));
+    const token = String(data?.api_token || "").trim();
+    if (!token) return false;
+
+    settings.apiToken = token;
+    httpState.authError = false;
+    httpState.connected = true;
+    httpState.lastError = "";
+    chrome.storage.local.set({ apiToken: token }).catch(() => {});
+
+    const extId = String(chrome.runtime?.id || "").trim().toLowerCase();
+    if (/^[a-p]{32}$/.test(extId)) {
+      fetch(`${cleanBase}/api/native/register-extension`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-FluxGet-Token": token,
+        },
+        body: JSON.stringify({ extension_id: extId }),
+      }).catch(() => {});
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function sendViaHttp(action, payload, timeoutMs = 6000, retried = false) {
   await ensureSettingsLoaded();
   const spec = mapActionToHttp(action, payload);
   const baseUrl = (settings.apiUrl || DEFAULT_SETTINGS.apiUrl).replace(/\/+$/, "");
+  if (!retried && action !== "health" && !settings.apiToken) {
+    await bootstrapLocalToken(baseUrl);
+  }
   const url = `${baseUrl}${spec.path}`;
 
   const headers = {
@@ -595,6 +636,13 @@ async function sendViaHttp(action, payload, timeoutMs = 6000) {
     httpState.lastCheckedAt = Date.now();
 
     if (resp.status === 401 || resp.status === 403) {
+      if (!retried) {
+        const refreshed = await bootstrapLocalToken(baseUrl);
+        if (refreshed) {
+          clearTimeout(timer);
+          return sendViaHttp(action, payload, timeoutMs, true);
+        }
+      }
       httpState.connected = false;
       httpState.authError = true;
       httpState.lastError = "Unauthorized (check API Token)";

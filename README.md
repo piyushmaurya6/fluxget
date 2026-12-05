@@ -9,7 +9,7 @@
 **Modern multi-connection download accelerator for Windows 10/11 & Chrome/Edge MV3 — zero Win32 clutter, 8× dynamic range segmentation, 6 built-in themes, and direct GitHub release auto-updates.**
 
 <p>
-  <a href="https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Setup-1.1.0.exe"><img src="https://img.shields.io/badge/Download-FluxGet--Setup--1.1.0.exe-FF6B2C?style=for-the-badge&logo=windows&logoColor=white" alt="Download FluxGet-Setup-1.1.0.exe" /></a>
+  <a href="https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Setup-1.1.1.exe"><img src="https://img.shields.io/badge/Download-FluxGet--Setup--1.1.1.exe-FF6B2C?style=for-the-badge&logo=windows&logoColor=white" alt="Download FluxGet-Setup-1.1.1.exe" /></a>
   <a href="https://piyushmaurya6.github.io/fluxget/"><img src="https://img.shields.io/badge/Website-Live%20Showcase-38BDF8?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Website" /></a>
   <a href="https://github.com/piyushmaurya6/fluxget/releases/latest"><img src="https://img.shields.io/github/v/release/piyushmaurya6/fluxget?style=for-the-badge&label=Version&color=22C55E" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-A78BFA?style=for-the-badge" alt="License" /></a>
@@ -46,11 +46,11 @@
 
 | Package | Platform | Contents & Direct Download |
 | :--- | :--- | :--- |
-| **`FluxGet-Setup-1.1.0.exe`** *(Recommended)* | Windows 10 / 11 (64-bit) | [**⬇ Download Installer (`FluxGet-Setup-1.1.0.exe`)**](https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Setup-1.1.0.exe) — Installs `FluxGet.exe`, `FluxGetNativeHost.exe`, Windows startup tray autostart, Start Menu/Desktop shortcuts, and Chrome/Edge Native Messaging keys (per-user, no admin required). |
+| **`FluxGet-Setup-1.1.1.exe`** *(Recommended)* | Windows 10 / 11 (64-bit) | [**⬇ Download Installer (`FluxGet-Setup-1.1.1.exe`)**](https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Setup-1.1.1.exe) — Installs `FluxGet.exe`, `FluxGetNativeHost.exe`, Windows startup tray autostart, Start Menu/Desktop shortcuts, and Chrome/Edge Native Messaging keys (per-user, no admin required, seamless upgrades). |
 | **`FluxGet-Portable-win64.zip`** | Windows 10 / 11 (64-bit) | [**⬇ Download Portable Bundle (`.zip`)**](https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Portable-win64.zip) — Self-contained `FluxGet.exe`, `FluxGetNativeHost.exe`, and `extension/`. |
 | **`FluxGet-Chrome-Extension.zip`** | Chrome / Edge / Brave (MV3) | [**⬇ Download MV3 Extension (`.zip`)**](https://github.com/piyushmaurya6/fluxget/releases/latest/download/FluxGet-Chrome-Extension.zip) — Companion video/stream sniffer, download interceptor, and batch link grabber. |
 
-1. Download and run **`FluxGet-Setup-1.1.0.exe`**.
+1. Download and run **`FluxGet-Setup-1.1.1.exe`**.
 2. **FluxGet** launches automatically minimized in your system tray on Windows login (toggleable anytime in **Settings → Engine & Behavior**).
 3. Future versions are automatically checked via **Settings → GitHub Updates** (`piyushmaurya6/fluxget`).
 

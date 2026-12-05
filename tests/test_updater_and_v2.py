@@ -92,7 +92,7 @@ def test_v2_static_assets_and_theme_settings(tmp_path: Path, monkeypatch):
         )
         assert cfg.start_with_windows is True
         assert cfg.show_mini_download_popup is True
-        assert __version__ == "1.1.0"
+        assert __version__ == "1.1.1"
 
         store = FluxStore(tmp_path / "fluxget.db")
         mgr = DownloadManager(cfg=cfg, store=store)
@@ -219,5 +219,109 @@ def test_mini_popup_ui_events(tmp_path: Path, monkeypatch):
 
         await mgr.shutdown()
         await runner.cleanup()
+
+    asyncio.run(_run())
+
+
+def test_extension_bootstrap_and_pairing_preservation(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("FLUXGET_DISABLE_AUTO_UPDATE_CHECK", "1")
+    monkeypatch.setenv("FLUXGET_DISABLE_AUTOSTART_REGISTRY", "1")
+    monkeypatch.setenv("FLUXGET_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("FLUXGET_DOWNLOAD_DIR", str(tmp_path / "dl"))
+
+    app_dir = tmp_path / "app"
+    app_dir.mkdir(parents=True, exist_ok=True)
+    host_exe = app_dir / "FluxGetNativeHost.exe"
+    host_exe.write_bytes(b"MZ")
+    manifest_file = app_dir / "com.fluxget.native.json"
+    manifest_file.write_text(json.dumps({
+        "name": "com.fluxget.native",
+        "description": "FluxGet Native Messaging Host",
+        "path": str(host_exe),
+        "type": "stdio",
+        "allowed_origins": [
+            "chrome-extension://replace-with-your-extension-id/",
+            "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+        ],
+    }), encoding="utf-8")
+
+    monkeypatch.setattr("fluxget.server.get_app_dir", lambda: app_dir)
+
+    import sys
+    if sys.platform == "win32":
+        import types
+        fake_winreg = types.SimpleNamespace(
+            HKEY_CURRENT_USER=object(),
+            REG_SZ=1,
+            CreateKey=lambda *_a, **_kw: __import__("contextlib").nullcontext(object()),
+            SetValueEx=lambda *_a, **_kw: None,
+        )
+        monkeypatch.setitem(sys.modules, "winreg", fake_winreg)
+
+    async def _run():
+        cfg = FluxConfig(
+            download_dir=str(tmp_path / "dl"),
+            temp_dir=str(tmp_path / "parts"),
+            api_token="test-token-boot",
+        )
+        store = FluxStore(tmp_path / "fluxget.db")
+        mgr = DownloadManager(cfg=cfg, store=store)
+        app = create_app(mgr)
+        transport = httpx.ASGITransport(app=app)
+        ext_a = "a" * 32
+        ext_b = "b" * 32
+
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:17890") as client:
+            r_ok = await client.get(
+                "/api/bootstrap",
+                headers={
+                    "Host": "127.0.0.1:17890",
+                    "Origin": f"chrome-extension://{ext_a}",
+                    "X-FluxGet-Extension": "1",
+                    "Sec-Fetch-Site": "cross-site",
+                },
+            )
+            assert r_ok.status_code == 200
+            assert r_ok.json()["api_token"] == "test-token-boot"
+
+            r_no_hdr = await client.get(
+                "/api/bootstrap",
+                headers={
+                    "Host": "127.0.0.1:17890",
+                    "Origin": f"chrome-extension://{ext_a}",
+                },
+            )
+            assert r_no_hdr.status_code == 403
+
+            r_evil = await client.get(
+                "/api/bootstrap",
+                headers={
+                    "Host": "127.0.0.1:17890",
+                    "Origin": "https://evil.example",
+                    "X-FluxGet-Extension": "1",
+                },
+            )
+            assert r_evil.status_code == 403
+
+            r_reg = await client.post(
+                "/api/native/register-extension",
+                headers={"X-FluxGet-Token": "test-token-boot"},
+                json={"extension_id": ext_b},
+            )
+            assert r_reg.status_code == 200
+
+        saved = json.loads(manifest_file.read_text(encoding="utf-8"))
+        assert f"chrome-extension://{ext_a}/" in saved["allowed_origins"]
+        assert f"chrome-extension://{ext_b}/" in saved["allowed_origins"]
+        assert "chrome-extension://replace-with-your-extension-id/" not in saved["allowed_origins"]
+
+        iss_text = (Path(__file__).resolve().parents[1] / "installer" / "FluxGet.iss").read_text(encoding="utf-8")
+        assert "AppMutex=" not in iss_text
+        assert 'Excludes: "com.fluxget.native.json"' in iss_text
+        assert "PrepareToInstall" in iss_text
+        assert "taskkill.exe" in iss_text
+        assert "replace-with-your-extension-id" in iss_text
+
+        await mgr.shutdown()
 
     asyncio.run(_run())
