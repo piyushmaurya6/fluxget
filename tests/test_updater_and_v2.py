@@ -92,7 +92,8 @@ def test_v2_static_assets_and_theme_settings(tmp_path: Path, monkeypatch):
         )
         assert cfg.start_with_windows is True
         assert cfg.show_mini_download_popup is True
-        assert __version__ == "1.1.1"
+        assert cfg.clipboard_monitoring is True
+        assert __version__ == "1.2.0"
 
         store = FluxStore(tmp_path / "fluxget.db")
         mgr = DownloadManager(cfg=cfg, store=store)
@@ -323,5 +324,86 @@ def test_extension_bootstrap_and_pairing_preservation(tmp_path: Path, monkeypatc
         assert "replace-with-your-extension-id" in iss_text
 
         await mgr.shutdown()
+
+    asyncio.run(_run())
+
+
+def test_bulk_ops_clipboard_dedupe_and_mini_error(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("FLUXGET_DISABLE_AUTO_UPDATE_CHECK", "1")
+    monkeypatch.setenv("FLUXGET_DISABLE_AUTOSTART_REGISTRY", "1")
+    monkeypatch.setenv("FLUXGET_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("FLUXGET_DOWNLOAD_DIR", str(tmp_path / "dl"))
+
+    from aiohttp import web
+
+    async def _run():
+        async def handle_404(_req):
+            return web.Response(status=404, text="missing")
+
+        srv = web.Application()
+        srv.router.add_get("/missing.zip", handle_404)
+        runner = web.AppRunner(srv)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+
+        events = []
+        cfg = FluxConfig(
+            download_dir=str(tmp_path / "dl"),
+            temp_dir=str(tmp_path / "parts"),
+            api_token="test-token-bulk",
+            show_mini_download_popup=True,
+            show_file_info_dialog=True,
+            retry_max=0,
+        )
+        store = FluxStore(tmp_path / "fluxget.db")
+        mgr = DownloadManager(cfg=cfg, store=store)
+        mgr.register_ui_callback(lambda ev, dl: events.append((ev, dl.get("id"), dl.get("status"))))
+        app = create_app(mgr)
+        headers = {"X-FluxGet-Token": "test-token-bulk"}
+        monkeypatch.setattr("fluxget.server.get_windows_clipboard_text", lambda: "https://example.com/clip-test.zip")
+
+        await mgr.start()
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+            # 1. Native clipboard endpoint
+            rc = await client.get("/api/native/clipboard", headers=headers)
+            assert rc.status_code == 200
+            assert rc.json()["text"] == "https://example.com/clip-test.zip"
+
+            # 2. Rapid duplicate confirm_dialog deduplication
+            dup_url = f"http://127.0.0.1:{port}/dup-file.zip"
+            d1 = await mgr.add_download(url=dup_url, auto_start=False, confirm_dialog=True)
+            d2 = await mgr.add_download(url=dup_url, auto_start=False, confirm_dialog=True)
+            assert d1.id == d2.id
+            assert d1.status == "pending_confirm"
+
+            # 3. Bulk action pause/resume/confirm + bulk delete
+            p1 = await mgr.add_download(url="https://example.com/a.zip", auto_start=False)
+            p2 = await mgr.add_download(url="https://example.com/b.zip", auto_start=False)
+            rb_res = await client.post("/api/downloads/bulk-action", headers=headers, json={"ids": [p1.id, p2.id], "action": "pause"})
+            assert rb_res.status_code == 200
+            rb_del = await client.post("/api/downloads/bulk-delete", headers=headers, json={"ids": [p1.id, p2.id], "delete_files": False})
+            assert rb_del.status_code == 200
+            assert rb_del.json()["removed"] == 2
+
+            # 4. mini_error emitted on failed download
+            err_dl = await mgr.add_download(url=f"http://127.0.0.1:{port}/missing.zip", auto_start=True)
+            for _ in range(60):
+                rec = mgr.store.get_download(err_dl.id)
+                if rec and rec.status in ("error", "expired"):
+                    break
+                await asyncio.sleep(0.05)
+            assert any(e[0] == "mini_error" and e[1] == err_dl.id for e in events)
+
+            # 5. clear-failed removes error + pending_confirm entries
+            rcf = await client.post("/api/downloads/clear-failed", headers=headers)
+            assert rcf.status_code == 200
+            assert rcf.json()["removed"] >= 2
+            assert mgr.list_downloads() == []
+
+        await mgr.shutdown()
+        await runner.cleanup()
 
     asyncio.run(_run())

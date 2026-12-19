@@ -22,12 +22,12 @@
   const $ = (id) => document.getElementById(id);
 
   function applyTheme(themeName) {
-    const t = String(themeName || "system").toLowerCase();
-    let resolved = t;
-    if (t === "system") {
-      resolved = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    const t = String(themeName || "obsidian").toLowerCase();
+    const isLight = t === "light" || t === "daylight" || t === "studio";
+    document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
+    if (["obsidian", "fluent", "daylight", "aurora", "nordic", "studio"].includes(t)) {
+      document.documentElement.setAttribute("data-palette", t);
     }
-    document.documentElement.setAttribute("data-theme", resolved === "light" ? "light" : "dark");
   }
 
   function middleEllipsis(text, maxLen = 62) {
@@ -151,6 +151,11 @@
     const resumeText = dl.supports_range ? "Resumable" : (dl.total_bytes > 0 ? "No resume" : "Probing...");
     $("info-sub").textContent = [sizeText, resumeText, host].filter(Boolean).join(" · ");
     $("info-sub").classList.toggle("skeleton-line", dl.total_bytes <= 0);
+    const urlEl = $("info-url");
+    if (urlEl) {
+      urlEl.textContent = dl.final_url || dl.url || "";
+      urlEl.title = dl.final_url || dl.url || "";
+    }
 
     if (!$("info-filename").value || $("info-filename").dataset.hydrated !== "1") {
       $("info-filename").value = dl.filename || "";
@@ -257,6 +262,28 @@
       if (e.key === "Escape") {
         e.preventDefault();
         $("info-cancel").click();
+      } else if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+        const tag = (document.activeElement?.tagName || "").toLowerCase();
+        const id = document.activeElement?.id || "";
+        if (tag !== "button" || id === "info-start") {
+          e.preventDefault();
+          submitConfirm(true).catch(() => closePopup());
+        }
+      } else if (e.key === "Tab") {
+        const focusable = Array.from(
+          $("view-info").querySelectorAll('input:not([disabled]), select:not([disabled]), button:not([disabled])')
+        ).filter((el) => el.offsetParent !== null);
+        if (focusable.length) {
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
         e.preventDefault();
         $("info-later").click();
@@ -271,6 +298,7 @@
       const data = await apiFetch(`/api/downloads/${encodeURIComponent(targetId)}`);
       renderInfoView(data.download);
     }
+    setTimeout(() => $("info-start")?.focus(), 40);
   }
 
   // ---- Mode: Download Progress (§5.3) ----

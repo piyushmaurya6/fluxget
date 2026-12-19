@@ -290,12 +290,28 @@
       transition: background 140ms ease, border-color 140ms ease;
     }
     .mini-btn:hover { background: var(--bg-hover); }
+    .icon-btn:focus-visible,
+    .mini-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
     .mini-btn.primary {
       background: var(--accent);
       color: var(--accent-text);
       border-color: transparent;
     }
     .mini-btn.primary:hover { filter: brightness(1.06); }
+    .mini-btn.danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: transparent;
+    }
+    .mini-btn.danger:hover { border-color: var(--danger); }
+    .footer-note.is-error {
+      color: var(--danger);
+      font-weight: 500;
+    }
   </style>
 </head>
 <body data-closed="false">
@@ -381,7 +397,9 @@
       let apiToken = "";
       let ws = null;
       let currentDl = null;
-      let autoCloseTimer = null;
+      let autoCloseInterval = null;
+      let autoCloseRemaining = 0;
+      let isHovered = false;
       let dismissed = false;
 
       const $ = (id) => document.getElementById(id);
@@ -441,13 +459,49 @@
         return parts[parts.length - 1] || clean;
       }
 
+      function clearAutoClose() {
+        if (autoCloseInterval) {
+          clearInterval(autoCloseInterval);
+          autoCloseInterval = null;
+        }
+        autoCloseRemaining = 0;
+      }
+
+      function startAutoCloseCountdown(seconds = 6) {
+        if (autoCloseInterval || dismissed) return;
+        autoCloseRemaining = seconds;
+        const noteEl = $("footer-note");
+        const updateNote = () => {
+          if (!noteEl || !currentDl || currentDl.status !== "completed") return;
+          noteEl.className = "footer-note is-closing";
+          noteEl.textContent = isHovered
+            ? "Completed · Paused closing while hovering"
+            : `Completed · Closing in ${autoCloseRemaining}s (hover to keep)`;
+        };
+        updateNote();
+        autoCloseInterval = setInterval(() => {
+          if (dismissed || !currentDl || currentDl.status !== "completed") {
+            clearAutoClose();
+            return;
+          }
+          if (isHovered) {
+            updateNote();
+            return;
+          }
+          autoCloseRemaining -= 1;
+          if (autoCloseRemaining <= 0) {
+            clearAutoClose();
+            dismissPopup(false);
+          } else {
+            updateNote();
+          }
+        }, 1000);
+      }
+
       function dismissPopup(manual = true) {
         if (dismissed) return;
         dismissed = true;
-        if (autoCloseTimer) {
-          clearTimeout(autoCloseTimer);
-          autoCloseTimer = null;
-        }
+        clearAutoClose();
         window.__fluxgetMiniClosed = true;
         document.body.setAttribute("data-closed", "true");
         if (ws) {
@@ -525,6 +579,8 @@
         speedEl.className = "speed-val font-mono-num";
         noteEl.className = "footer-note";
 
+        primBtn.className = "mini-btn primary";
+
         if (dl.status === "completed") {
           pill.classList.add("is-completed");
           pill.textContent = "Completed ✓";
@@ -534,14 +590,11 @@
           speedEl.textContent = "Done";
           $("stat-eta").textContent = "Complete";
           noteEl.classList.add("is-closing");
-          noteEl.textContent = "Completed · Closing automatically…";
           primBtn.textContent = "Open File";
           secBtn.textContent = "Folder";
-          if (!autoCloseTimer && !dismissed) {
-            autoCloseTimer = setTimeout(() => dismissPopup(false), 1800);
-          }
+          startAutoCloseCountdown(6);
         } else if (dl.status === "paused" || dl.status === "queued") {
-          if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+          clearAutoClose();
           pill.classList.add("is-paused");
           pill.textContent = dl.status === "queued" ? "Queued" : "Paused";
           bar.classList.add("is-paused");
@@ -552,18 +605,23 @@
           primBtn.textContent = "Resume";
           secBtn.textContent = "Cancel";
         } else if (dl.status === "error" || dl.status === "expired") {
-          if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+          clearAutoClose();
           pill.classList.add("is-error");
-          pill.textContent = dl.status === "expired" ? "Link expired" : "Error";
+          pill.textContent = dl.status === "expired" ? "Failed · Link expired" : "Failed ✕";
           bar.classList.add("is-error");
-          bar.style.width = `${pct.toFixed(1)}%`;
-          speedEl.textContent = "Stopped";
-          $("stat-eta").textContent = "Failed";
-          noteEl.textContent = dl.error_message || "Transfer stopped";
+          bar.style.width = `${Math.max(pct, 100).toFixed(1)}%`;
+          speedEl.textContent = "Failed";
+          speedEl.style.color = "var(--danger)";
+          $("stat-eta").textContent = "Stopped";
+          noteEl.classList.add("is-error");
+          noteEl.textContent = dl.error_message || "Download failed — stays open until dismissed";
+          noteEl.title = dl.error_message || "Download failed";
+          primBtn.className = "mini-btn danger";
           primBtn.textContent = "Retry";
           secBtn.textContent = "Dismiss";
         } else {
-          if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+          clearAutoClose();
+          speedEl.style.color = "";
           const label = dl.status === "probing"
             ? "Probing…"
             : dl.status === "merging"
@@ -635,21 +693,40 @@
       window.FluxMiniPopup = {
         retarget(nextId) {
           if (!nextId) return;
-          if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+          clearAutoClose();
           dismissed = false;
           window.__fluxgetMiniClosed = false;
           document.body.setAttribute("data-closed", "false");
           targetId = String(nextId);
           loadCurrentDownload();
         },
+        renderForTest(dl) {
+          renderDownload(dl);
+        },
         getState() {
           return {
             targetId,
             status: currentDl?.status || null,
             closed: Boolean(window.__fluxgetMiniClosed),
+            autoCloseRemaining,
           };
         },
       };
+
+      const shell = document.querySelector(".mini-shell");
+      if (shell) {
+        shell.addEventListener("mouseenter", () => { isHovered = true; });
+        shell.addEventListener("mouseleave", () => { isHovered = false; });
+      }
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          dismissPopup(true);
+        } else if (e.key === "Enter" && document.activeElement?.tagName !== "BUTTON") {
+          e.preventDefault();
+          $("btn-primary-action").click();
+        }
+      });
 
       $("btn-close-popup").addEventListener("click", () => dismissPopup(true));
       $("btn-open-main").addEventListener("click", () => {

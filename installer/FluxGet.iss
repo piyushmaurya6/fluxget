@@ -1,6 +1,6 @@
 ; FluxGet Windows Installer Script (Inno Setup 6)
 #define MyAppName "FluxGet"
-#define MyAppVersion "1.1.1"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "FluxGet Contributors"
 #define MyAppURL "https://github.com/piyushmaurya6/fluxget"
 #define MyAppExeName "FluxGet.exe"

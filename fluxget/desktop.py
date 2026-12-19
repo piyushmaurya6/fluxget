@@ -28,6 +28,7 @@ from .runtime import (
     acquire_single_instance_mutex,
     get_app_dir,
     get_resource_path,
+    get_windows_clipboard_text,
     is_frozen,
     release_single_instance_mutex,
 )
@@ -245,6 +246,9 @@ class DesktopBridge:
             except Exception:
                 pass
 
+    def get_clipboard(self) -> str:
+        return get_windows_clipboard_text()
+
 
 class DialogWindowBridge:
     """Native bridge bound to each secondary popup window (dialog.html)."""
@@ -291,6 +295,9 @@ class DialogWindowBridge:
                 self._window.set_title(str(title))
             except Exception:
                 pass
+
+    def get_clipboard(self) -> str:
+        return get_windows_clipboard_text()
 
     def set_on_top(self, pin: bool) -> None:
         if self._window is not None:
@@ -390,6 +397,8 @@ class PopupWindowManager:
         self._windows: Dict[str, Any] = {}  # key -> webview.Window
         self._mini_current_id: Optional[str] = None
         self._mini_dismissed_ids: set[str] = set()
+        self._mini_autoclose_timer: Optional[threading.Timer] = None
+        self._mini_generation: int = 0
         self._recent_progress_starts: Deque[float] = collections.deque(maxlen=16)
         self._queue: queue.Queue[Optional[Tuple[str, Dict[str, Any]]]] = queue.Queue()
         self._worker = threading.Thread(target=self._worker_loop, name="fluxget-popups", daemon=True)
@@ -416,16 +425,20 @@ class PopupWindowManager:
     def handle_event(self, event_type: str, dl_dict: Dict[str, Any]) -> None:
         if self._quitting or not self._enabled:
             return
-        if event_type in ("show_main", "captured", "file_info"):
+        if event_type in ("show_main", "captured"):
             self._on_focus_main()
+            return
+        if event_type == "file_info":
+            if getattr(self._cfg, "show_file_info_dialog", True):
+                self._queue.put((event_type, dict(dl_dict or {})))
+            else:
+                self._on_focus_main()
             return
         if event_type == "progress" and getattr(self._cfg, "show_progress_dialog", False):
             self._queue.put((event_type, dict(dl_dict or {})))
         elif event_type == "complete" and getattr(self._cfg, "show_complete_dialog", False):
             self._queue.put((event_type, dict(dl_dict or {})))
-        elif event_type == "mini_progress" and getattr(self._cfg, "show_mini_download_popup", True):
-            self._queue.put((event_type, dict(dl_dict or {})))
-        elif event_type == "mini_complete" and getattr(self._cfg, "show_mini_download_popup", True):
+        elif event_type in ("mini_progress", "mini_complete", "mini_error") and getattr(self._cfg, "show_mini_download_popup", True):
             self._queue.put((event_type, dict(dl_dict or {})))
 
     def _worker_loop(self) -> None:
@@ -443,6 +456,8 @@ class PopupWindowManager:
                     self._open_complete(dl)
                 elif event_type == "mini_progress":
                     self._open_mini_popup(dl)
+                elif event_type == "mini_error":
+                    self._open_mini_error(dl)
                 elif event_type == "mini_complete":
                     self._schedule_mini_autoclose(dl)
             except Exception:
@@ -568,7 +583,7 @@ class PopupWindowManager:
         if not dl_id:
             return
         left, top, right, bottom = _get_work_area()
-        w, h = 540, 405
+        w, h = 540, 445
         x = left + max(20, (right - left - w) // 2)
         y = top + max(20, (bottom - top - h) // 2)
         url = f"{self._base_url}/dialog.html?mode=info&id={dl_id}"
@@ -666,12 +681,34 @@ class PopupWindowManager:
             resizable=False,
         )
 
+    def _cancel_mini_autoclose(self) -> None:
+        with self._lock:
+            timer = self._mini_autoclose_timer
+            self._mini_autoclose_timer = None
+        if timer is not None:
+            try:
+                timer.cancel()
+            except Exception:
+                pass
+
+    def _open_mini_error(self, dl: Dict[str, Any]) -> None:
+        dl_id = str(dl.get("id") or "")
+        if not dl_id:
+            return
+        self._cancel_mini_autoclose()
+        with self._lock:
+            self._mini_dismissed_ids.discard(dl_id)
+        self._open_mini_popup(dl)
+
     def _open_mini_popup(self, dl: Dict[str, Any]) -> None:
         dl_id = str(dl.get("id") or "")
         if not dl_id or dl_id in self._mini_dismissed_ids:
             return
 
+        self._cancel_mini_autoclose()
+
         with self._lock:
+            self._mini_generation += 1
             existing = self._windows.get("mini:current")
             cur_id = self._mini_current_id
 
@@ -699,6 +736,7 @@ class PopupWindowManager:
             self._mini_current_id = dl_id
 
         def _on_mini_closed() -> None:
+            self._cancel_mini_autoclose()
             with self._lock:
                 if self._mini_current_id == dl_id:
                     self._mini_dismissed_ids.add(dl_id)
@@ -722,22 +760,37 @@ class PopupWindowManager:
 
     def _schedule_mini_autoclose(self, dl: Dict[str, Any]) -> None:
         dl_id = str(dl.get("id") or "")
-        if not dl_id:
+        if not dl_id or dl_id in self._mini_dismissed_ids:
             return
+
+        # Ensure even ultra-fast completed downloads surface briefly for confirmation
+        with self._lock:
+            is_open_for_item = self._mini_current_id == dl_id and "mini:current" in self._windows
+        if not is_open_for_item:
+            self._open_mini_popup(dl)
+
+        self._cancel_mini_autoclose()
+        with self._lock:
+            gen = self._mini_generation
+            is_tracking = self._mini_current_id == dl_id
 
         def _fallback_close() -> None:
             with self._lock:
-                should_close = self._mini_current_id == dl_id and "mini:current" in self._windows
+                should_close = (
+                    self._mini_generation == gen
+                    and self._mini_current_id == dl_id
+                    and "mini:current" in self._windows
+                )
                 if should_close:
                     self._mini_current_id = None
             if should_close:
                 self._close_key("mini:current")
 
-        with self._lock:
-            is_tracking = self._mini_current_id == dl_id
         if is_tracking:
-            t = threading.Timer(3.2, _fallback_close)
+            t = threading.Timer(8.5, _fallback_close)
             t.daemon = True
+            with self._lock:
+                self._mini_autoclose_timer = t
             t.start()
 
 

@@ -98,6 +98,8 @@ const AD_HOST_PATTERNS = [
 ];
 
 // ---- Runtime state ----
+const WORKER_STARTED_AT_MS = Date.now();
+const LIVE_DOWNLOAD_MAX_AGE_MS = 30000;
 let settings = { ...DEFAULT_SETTINGS };
 let settingsLoaded = false;
 let settingsPromise = null;
@@ -1095,7 +1097,23 @@ function findCachedRequestForDownload(item) {
   return null;
 }
 
+function isLiveNewBrowserDownload(item, nowMs = Date.now(), workerStartMs = WORKER_STARTED_AT_MS) {
+  if (!item) return false;
+  if (item.state !== "in_progress") return false;
+  if (item.endTime || item.error) return false;
+  if (item.byExtensionId && item.byExtensionId !== chrome.runtime?.id) return false;
+  if (item.startTime) {
+    const startMs = Date.parse(item.startTime);
+    if (Number.isFinite(startMs)) {
+      if (nowMs - startMs > LIVE_DOWNLOAD_MAX_AGE_MS) return false;
+      if (startMs < workerStartMs - 5000) return false;
+    }
+  }
+  return true;
+}
+
 function shouldInterceptDownload(item, cachedReq) {
+  if (!isLiveNewBrowserDownload(item)) return false;
   if (!settings.enabled) return false;
   if (isAltBypassCurrentlyActive()) return false;
   if (item.byExtensionId && item.byExtensionId === chrome.runtime.id) return false;
@@ -1291,6 +1309,7 @@ async function handleInterceptedDownload(item, cachedReq) {
 }
 
 chrome.downloads.onCreated.addListener(async (item) => {
+  if (!item || item.state !== "in_progress") return;
   await ensureSettingsLoaded();
   if (handledDownloadIds.has(item.id)) return;
   const cachedReq = findCachedRequestForDownload(item);

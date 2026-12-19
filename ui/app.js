@@ -19,7 +19,7 @@
     General: { icon: "file", bg: "rgba(148, 163, 184, 0.16)", color: "#94A3B8", label: "General" },
   };
 
-  const ACTIVE_SET = new Set(["downloading", "probing", "merging", "pending_confirm"]);
+  const ACTIVE_SET = new Set(["downloading", "probing", "merging"]);
   const TERMINAL_SET = new Set(["completed", "error", "expired"]);
 
   const state = {
@@ -47,14 +47,17 @@
       default_collision_policy: "rename",
       auto_categorize: true,
       close_to_tray: true,
-      show_file_info_dialog: false,
+      show_file_info_dialog: true,
+      clipboard_monitoring: true,
       download_dir: "",
     },
     updateInfo: null,
-    appVersion: "1.0.0",
+    appVersion: "1.2.0",
     activeFilter: "all",
     search: "",
     selectedId: null,
+    selectedIds: new Set(),
+    lastCheckedId: null,
     sparkHistory: Array(16).fill(0),
     diskSpace: null,
     cmdIndex: 0,
@@ -62,6 +65,10 @@
     refreshTargetId: null,
     propsTargetId: null,
     deleteTargetId: null,
+    deleteTargetIds: [],
+    lastSeenClipboardUrl: "",
+    dismissedClipboardUrl: "",
+    lastFocusedEl: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -370,10 +377,104 @@
     return `<span style="font-size:11.5px;color:var(--text-3);">Queued · ${esc(d.queue_id || "main")}</span>`;
   }
 
+  function syncBulkUI() {
+    const visible = getFilteredDownloads();
+    const visibleIds = new Set(visible.map((d) => d.id));
+    for (const id of Array.from(state.selectedIds)) {
+      if (!state.downloads.has(id)) state.selectedIds.delete(id);
+    }
+    const checkedVisibleCount = visible.filter((d) => state.selectedIds.has(d.id)).length;
+    const totalChecked = state.selectedIds.size;
+
+    const selectAllChk = $("chk-select-all");
+    if (selectAllChk) {
+      selectAllChk.checked = visible.length > 0 && checkedVisibleCount === visible.length;
+      selectAllChk.indeterminate = checkedVisibleCount > 0 && checkedVisibleCount < visible.length;
+      selectAllChk.disabled = visible.length === 0;
+    }
+
+    const bar = $("bulk-action-bar");
+    const countEl = $("bulk-count");
+    if (bar && countEl) {
+      if (totalChecked > 0) {
+        countEl.textContent = `${totalChecked} selected`;
+        bar.classList.remove("hidden");
+      } else {
+        bar.classList.add("hidden");
+      }
+    }
+    // Keep unused ref clean
+    void visibleIds;
+  }
+
+  function extractDownloadUrls(text) {
+    const raw = String(text || "").trim();
+    if (!raw) return [];
+    const lines = raw.split(/[\r\n]+/).map((s) => s.trim()).filter(Boolean);
+    const urls = [];
+    for (const line of lines) {
+      if (/^(https?|ftps?):\/\/\S+/i.test(line)) {
+        urls.push(line);
+      }
+    }
+    return urls;
+  }
+
+  async function readClipboardUrls() {
+    let text = "";
+    try {
+      if (window.pywebview?.api?.get_clipboard) {
+        text = String(await window.pywebview.api.get_clipboard() || "");
+      }
+    } catch (_) {}
+    if (!text && state.token) {
+      try {
+        const res = await api("/api/native/clipboard");
+        text = String(res?.text || "");
+      } catch (_) {}
+    }
+    if (!text && navigator.clipboard?.readText) {
+      try {
+        text = String(await navigator.clipboard.readText() || "");
+      } catch (_) {}
+    }
+    return extractDownloadUrls(text);
+  }
+
+  function isAnyModalOpen() {
+    return Boolean(document.querySelector(".modal-backdrop:not(.hidden)"));
+  }
+
+  async function checkClipboardOnFocus() {
+    if (!state.settings.clipboard_monitoring || isAnyModalOpen()) return;
+    const urls = await readClipboardUrls();
+    const banner = $("clipboard-banner");
+    if (!banner) return;
+    if (!urls.length) {
+      banner.classList.add("hidden");
+      return;
+    }
+    const primary = urls[0];
+    if (primary === state.dismissedClipboardUrl) {
+      banner.classList.add("hidden");
+      return;
+    }
+    const alreadyExists = Array.from(state.downloads.values()).some((d) => d.url === primary);
+    if (alreadyExists) {
+      banner.classList.add("hidden");
+      return;
+    }
+    state.lastSeenClipboardUrl = urls.join("\n");
+    $("clip-banner-url").textContent = urls.length > 1 ? `${primary} (+${urls.length - 1} more)` : primary;
+    $("clip-banner-url").title = primary;
+    banner.classList.remove("hidden");
+  }
+
   function renderDownloads() {
     const list = getFilteredDownloads();
     $("view-count-pill").textContent = String(list.length);
     const container = $("downloads-container");
+    syncBulkUI();
 
     if (list.length === 0) {
       container.innerHTML = `
@@ -398,11 +499,15 @@
         const meta = CAT_META[d.category] || CAT_META.General;
         const pct = d.total_bytes > 0 ? Math.min(100, (d.downloaded_bytes / d.total_bytes) * 100) : (d.status === "completed" ? 100 : 0);
         const isSel = state.selectedId === d.id;
+        const isChecked = state.selectedIds.has(d.id);
         const barColor = d.status === "completed" ? "var(--success)" : d.status === "error" || d.status === "expired" ? "var(--danger)" : d.status === "paused" ? "" : "var(--accent)";
         return `
-          <div class="dl-card ${isSel ? "selected" : ""}" data-select="${esc(d.id)}">
+          <div class="dl-card ${isSel ? "selected" : ""} ${isChecked ? "checked" : ""}" data-select="${esc(d.id)}">
             <div class="flex" style="align-items:flex-start;justify-content:space-between;gap:10px;">
-              <div class="flex min-w-0" style="align-items:center;gap:12px;">
+              <div class="flex min-w-0" style="align-items:center;gap:10px;">
+                <label class="row-check-wrap" title="Select download">
+                  <input type="checkbox" class="row-check row-select-chk" data-id="${esc(d.id)}" ${isChecked ? "checked" : ""} aria-label="Select ${esc(d.filename)}" />
+                </label>
                 <div class="file-badge-40" style="background:${meta.bg};color:${meta.color};">
                   ${window.FluxIcons.svg(meta.icon, "cat-ic")}
                 </div>
@@ -412,7 +517,9 @@
                 </div>
               </div>
               <div class="flex shrink-0" style="gap:4px;">
-                ${ACTIVE_SET.has(d.status) || d.status === "paused" || d.status === "queued" ? `
+                ${d.status === "pending_confirm" ? `
+                  <button type="button" class="btn-primary row-confirm-btn" style="height:28px;padding:0 9px;font-size:11px;border-radius:7px;" data-id="${esc(d.id)}">Confirm</button>
+                ` : ACTIVE_SET.has(d.status) || d.status === "paused" || d.status === "queued" ? `
                   <button type="button" class="btn-ghost row-toggle-btn" style="width:28px;height:28px;border-radius:7px;" data-id="${esc(d.id)}" title="${d.status === "downloading" ? "Pause" : "Resume"}">
                     ${window.FluxIcons.svg(d.status === "downloading" || d.status === "probing" ? "pause" : "play", "act-ic")}
                   </button>
@@ -439,9 +546,13 @@
         const meta = CAT_META[d.category] || CAT_META.General;
         const pct = d.total_bytes > 0 ? Math.min(100, (d.downloaded_bytes / d.total_bytes) * 100) : (d.status === "completed" ? 100 : 0);
         const isSel = state.selectedId === d.id;
+        const isChecked = state.selectedIds.has(d.id);
         const barColor = d.status === "error" || d.status === "expired" ? "var(--danger)" : d.status === "paused" ? "" : "var(--accent)";
         return `
-          <div class="dl-row ${isSel ? "selected" : ""}" data-select="${esc(d.id)}">
+          <div class="dl-row ${isSel ? "selected" : ""} ${isChecked ? "checked" : ""}" data-select="${esc(d.id)}">
+            <label class="row-check-wrap" title="Select download">
+              <input type="checkbox" class="row-check row-select-chk" data-id="${esc(d.id)}" ${isChecked ? "checked" : ""} aria-label="Select ${esc(d.filename)}" />
+            </label>
             <div class="file-badge-40" style="background:${meta.bg};color:${meta.color};">
               ${window.FluxIcons.svg(meta.icon, "cat-ic")}
             </div>
@@ -483,6 +594,8 @@
                 <button type="button" class="btn-ghost row-retry-btn" style="width:30px;height:30px;border-radius:8px;" data-id="${esc(d.id)}" title="Retry">
                   ${window.FluxIcons.svg("rotate-cw", "act-ic")}
                 </button>
+              ` : d.status === "pending_confirm" ? `
+                <button type="button" class="btn-primary row-confirm-btn" style="height:30px;padding:0 10px;font-size:11.5px;border-radius:8px;" data-id="${esc(d.id)}" title="Confirm & Start">Confirm</button>
               ` : `
                 <button type="button" class="btn-ghost row-toggle-btn" style="width:30px;height:30px;border-radius:8px;" data-id="${esc(d.id)}" title="${d.status === "downloading" ? "Pause" : "Resume"}">
                   ${window.FluxIcons.svg(d.status === "downloading" || d.status === "probing" ? "pause" : "play", "act-ic")}
@@ -501,13 +614,45 @@
     container.querySelectorAll("svg.act-ic").forEach((s) => { s.style.width = "14px"; s.style.height = "14px"; });
     container.querySelectorAll("svg.inline-icon").forEach((s) => { s.style.width = "12px"; s.style.height = "12px"; });
 
+    container.querySelectorAll(".row-select-chk").forEach((chk) => {
+      chk.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = chk.dataset.id;
+        const checked = chk.checked;
+        if (e.shiftKey && state.lastCheckedId) {
+          const ids = getFilteredDownloads().map((x) => x.id);
+          const a = ids.indexOf(state.lastCheckedId);
+          const b = ids.indexOf(id);
+          if (a !== -1 && b !== -1) {
+            const [lo, hi] = a < b ? [a, b] : [b, a];
+            for (let i = lo; i <= hi; i++) {
+              if (checked) state.selectedIds.add(ids[i]);
+              else state.selectedIds.delete(ids[i]);
+            }
+          }
+        } else {
+          if (checked) state.selectedIds.add(id);
+          else state.selectedIds.delete(id);
+        }
+        state.lastCheckedId = id;
+        renderDownloads();
+      });
+    });
+
     container.querySelectorAll("[data-select]").forEach((row) => {
       row.addEventListener("click", (e) => {
-        if (e.target.closest("button")) return;
+        if (e.target.closest("button") || e.target.closest("label.row-check-wrap") || e.target.closest("input")) return;
         state.selectedId = row.dataset.select;
         if (window.innerWidth <= 1180) $("inspector-drawer").classList.add("mobile-open");
         renderDownloads();
         renderInspector();
+      });
+    });
+
+    container.querySelectorAll(".row-confirm-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        const dl = state.downloads.get(b.dataset.id);
+        if (dl) openAddModal("", dl);
       });
     });
 
@@ -539,12 +684,13 @@
       return segs.map((s, idx) => {
         const start = Number(s.start_byte || 0);
         const end = Number(s.end_byte ?? -1);
-        const done = Number(s.downloaded_bytes || 0);
+        const done = Number(s.downloaded ?? s.downloaded_bytes ?? Math.max(0, Number(s.current_byte || start) - start));
         const length = end >= start ? (end - start + 1) : 0;
-        const pct = d.status === "completed" || s.state === "completed"
+        const statusStr = s.status || s.state || "";
+        const pct = d.status === "completed" || statusStr === "completed"
           ? 100
           : (length > 0 ? Math.min(100, (done / length) * 100) : 0);
-        return { index: idx, pct, state: s.state || (pct >= 100 ? "completed" : "active"), done, length };
+        return { index: idx, pct, state: statusStr || (pct >= 100 ? "completed" : "active"), done, length };
       });
     }
     const n = Math.max(1, Number(d.max_connections || 1));
@@ -671,6 +817,9 @@
           <button id="insp-refresh" type="button" class="btn-primary btn-h9" style="grid-column:span 2;">Refresh Link &amp; Retry</button>
           <button id="insp-retry" type="button" class="btn-ghost btn-h9">Retry Now</button>
           <button id="insp-delete" type="button" class="btn-ghost btn-h9">Remove</button>
+        ` : d.status === "pending_confirm" ? `
+          <button id="insp-confirm" type="button" class="btn-primary btn-h9">Confirm &amp; Start</button>
+          <button id="insp-delete" type="button" class="btn-ghost btn-h9">Remove</button>
         ` : `
           <button id="insp-toggle" type="button" class="btn-primary btn-h9">${d.status === "downloading" || d.status === "probing" ? "Pause" : "Resume"}</button>
           <button id="insp-delete" type="button" class="btn-ghost btn-h9">Remove</button>
@@ -683,6 +832,7 @@
 
     $("insp-close-mobile")?.addEventListener("click", () => $("inspector-drawer").classList.remove("mobile-open"));
     $("insp-edit-props")?.addEventListener("click", () => openPropsModal(d.id));
+    $("insp-confirm")?.addEventListener("click", () => openAddModal("", d));
     $("insp-toggle")?.addEventListener("click", () => toggleDownload(d.id));
     $("insp-retry")?.addEventListener("click", () => retryDownload(d.id));
     $("insp-refresh")?.addEventListener("click", () => openRefreshModal(d.id));
@@ -965,9 +1115,11 @@
   }
 
   function openAddModal(prefillUrl = "", pendingDl = null) {
+    state.lastFocusedEl = document.activeElement;
     state.confirmDownloadId = pendingDl ? pendingDl.id : null;
     $("add-modal-title").textContent = pendingDl ? "Confirm Browser Capture" : "New Download";
     $("url-error").classList.add("hidden");
+    $("clip-autopaste-hint")?.classList.add("hidden");
     $("media-variants-box").classList.add("hidden");
     $("select-media-variant").innerHTML = "";
     populateQueueSelect($("input-queue"), pendingDl?.queue_id || "main");
@@ -976,17 +1128,23 @@
     $("input-save-dir").value = pendingDl ? (pendingDl.save_dir || "") : "";
     $("input-category").value = pendingDl ? (pendingDl.category || "") : "";
     $("input-connections").value = String(pendingDl?.max_connections || state.settings.max_connections_per_download || 8);
+    $("btn-submit-add").querySelector("span").textContent = pendingDl ? "Start Download" : "Start Download";
     $("modal-add").classList.remove("hidden");
-    $("input-url").focus();
 
-    if (!prefillUrl && !pendingDl && navigator.permissions && navigator.clipboard?.readText) {
-      navigator.permissions.query({ name: "clipboard-read" }).then((st) => {
-        if (st.state === "granted") {
-          navigator.clipboard.readText().then((clip) => {
-            if (clip && /^(https?|ftps?):\/\//i.test(clip.trim()) && !$("input-url").value) {
-              $("input-url").value = clip.trim();
-            }
-          }).catch(() => {});
+    const focusUrl = () => {
+      const inp = $("input-url");
+      if (!inp) return;
+      inp.focus();
+      if (inp.value) inp.select();
+    };
+    requestAnimationFrame(() => setTimeout(focusUrl, 15));
+
+    if (!prefillUrl && !pendingDl) {
+      readClipboardUrls().then((urls) => {
+        if (urls.length && !$("input-url").value.trim() && !$("modal-add").classList.contains("hidden")) {
+          $("input-url").value = urls.join("\n");
+          $("clip-autopaste-hint")?.classList.remove("hidden");
+          focusUrl();
         }
       }).catch(() => {});
     }
@@ -994,6 +1152,10 @@
   function closeAddModal() {
     state.confirmDownloadId = null;
     $("modal-add").classList.add("hidden");
+    if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === "function") {
+      try { state.lastFocusedEl.focus(); } catch (_) {}
+      state.lastFocusedEl = null;
+    }
   }
 
   function openSettingsModal(tabName = "general") {
@@ -1007,6 +1169,7 @@
     $("set-confirm-sheet").checked = Boolean(state.settings.show_file_info_dialog);
     $("set-start-windows").checked = state.settings.start_with_windows !== false;
     $("set-mini-popup").checked = state.settings.show_mini_download_popup !== false;
+    if ($("set-clipboard-monitor")) $("set-clipboard-monitor").checked = state.settings.clipboard_monitoring !== false;
     $("upd-current-version").textContent = `v${state.appVersion}`;
     $("upd-repo-input").value = state.settings.github_repo || "piyushmaurya6/fluxget";
     $("upd-auto-check").checked = Boolean(state.settings.auto_check_updates);
@@ -1095,12 +1258,38 @@
   function openDeleteModal(id) {
     const dl = state.downloads.get(id);
     if (!dl) return;
+    state.lastFocusedEl = document.activeElement;
     state.deleteTargetId = id;
+    state.deleteTargetIds = [id];
     $("delete-target-label").textContent = dl.filename;
     $("delete-from-disk").checked = false;
     $("modal-delete").classList.remove("hidden");
+    requestAnimationFrame(() => setTimeout(() => $("btn-confirm-delete")?.focus(), 15));
   }
-  function closeDeleteModal() { $("modal-delete").classList.add("hidden"); }
+  function openBulkDeleteModal(ids) {
+    const validIds = (ids || []).filter((id) => state.downloads.has(id));
+    if (!validIds.length) return;
+    if (validIds.length === 1) {
+      openDeleteModal(validIds[0]);
+      return;
+    }
+    state.lastFocusedEl = document.activeElement;
+    state.deleteTargetId = null;
+    state.deleteTargetIds = validIds;
+    $("delete-target-label").textContent = `${validIds.length} selected download(s)`;
+    $("delete-from-disk").checked = false;
+    $("modal-delete").classList.remove("hidden");
+    requestAnimationFrame(() => setTimeout(() => $("btn-confirm-delete")?.focus(), 15));
+  }
+  function closeDeleteModal() {
+    state.deleteTargetId = null;
+    state.deleteTargetIds = [];
+    $("modal-delete").classList.add("hidden");
+    if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === "function") {
+      try { state.lastFocusedEl.focus(); } catch (_) {}
+      state.lastFocusedEl = null;
+    }
+  }
 
   // ---------- Command Palette (Ctrl+K) ----------
 
@@ -1214,10 +1403,13 @@
         renderAll();
       } else if (msg.type === "added" || msg.type === "updated" || msg.type === "progress") {
         if (msg.download) {
+          const prevStatus = state.downloads.get(msg.download.id)?.status;
           upsertDownload(msg.download);
           if (msg.type === "added" && !state.selectedId) state.selectedId = msg.download.id;
-          if (msg.type === "updated" && msg.download.status === "completed") {
+          if (msg.type === "updated" && msg.download.status === "completed" && prevStatus !== "completed") {
             showToast(`Completed ${msg.download.filename}`, "success");
+          } else if (msg.type === "updated" && (msg.download.status === "error" || msg.download.status === "expired") && prevStatus !== msg.download.status) {
+            showToast(`Failed: ${msg.download.filename} (${msg.download.error_message || msg.download.status})`, "danger");
           }
           renderAll();
         }
@@ -1229,10 +1421,11 @@
           $("view-title").textContent = "All Downloads";
           renderAll();
           showToast(`Captured ${msg.download.filename}`, "success");
-          if (msg.needs_confirm) openAddModal("", msg.download);
+          if (msg.needs_confirm && !window.pywebview) openAddModal("", msg.download);
         }
       } else if (msg.type === "deleted") {
         state.downloads.delete(msg.id);
+        state.selectedIds.delete(msg.id);
         if (state.selectedId === msg.id) state.selectedId = sortedDownloads()[0]?.id || null;
         renderAll();
       } else if (msg.type === "stats" && msg.stats) {
@@ -1368,6 +1561,17 @@
       }
     });
 
+    $("btn-clear-failed")?.addEventListener("click", async () => {
+      try {
+        const res = await api("/api/downloads/clear-failed", { method: "POST" });
+        state.selectedIds.clear();
+        await syncSnapshot();
+        showToast(`Cleared ${res.removed || 0} failed/pending item(s)`);
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+
     $("btn-clear-done").addEventListener("click", async () => {
       try {
         const res = await api("/api/downloads/clear-completed", { method: "POST" });
@@ -1378,8 +1582,71 @@
       }
     });
 
+    // Select All & Bulk Actions
+    $("chk-select-all")?.addEventListener("change", (e) => {
+      const visible = getFilteredDownloads();
+      if (e.target.checked) {
+        visible.forEach((d) => state.selectedIds.add(d.id));
+      } else {
+        visible.forEach((d) => state.selectedIds.delete(d.id));
+      }
+      renderDownloads();
+    });
+    $("bulk-clear-sel")?.addEventListener("click", () => {
+      state.selectedIds.clear();
+      renderDownloads();
+    });
+    $("bulk-delete")?.addEventListener("click", () => {
+      openBulkDeleteModal(Array.from(state.selectedIds));
+    });
+    const runBulk = async (action, label) => {
+      const ids = Array.from(state.selectedIds);
+      if (!ids.length) return;
+      try {
+        const res = await api("/api/downloads/bulk-action", {
+          method: "POST",
+          body: JSON.stringify({ ids, action }),
+        });
+        await syncSnapshot();
+        showToast(`${label} ${res.count || 0} download(s)`, "success");
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    };
+    $("bulk-resume")?.addEventListener("click", () => runBulk("resume", "Resumed"));
+    $("bulk-pause")?.addEventListener("click", () => runBulk("pause", "Paused"));
+    $("bulk-retry")?.addEventListener("click", () => runBulk("retry", "Retried"));
+
+    // Clipboard Banner Actions
+    $("btn-clip-download")?.addEventListener("click", () => {
+      const url = state.lastSeenClipboardUrl;
+      $("clipboard-banner")?.classList.add("hidden");
+      if (url) openAddModal(url);
+    });
+    $("btn-clip-edit")?.addEventListener("click", () => {
+      const url = state.lastSeenClipboardUrl;
+      $("clipboard-banner")?.classList.add("hidden");
+      if (url) openAddModal(url);
+    });
+    $("btn-clip-dismiss")?.addEventListener("click", () => {
+      const first = extractDownloadUrls(state.lastSeenClipboardUrl)[0] || "";
+      state.dismissedClipboardUrl = first;
+      $("clipboard-banner")?.classList.add("hidden");
+    });
+
+    // Plain Enter in URL textarea submits immediately; Shift+Enter adds newline
+    $("input-url")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        submitAddForm(true);
+      }
+    });
+
     // Add / Confirm Download form
+    let isSubmittingAdd = false;
     async function submitAddForm(startNow) {
+      if (isSubmittingAdd) return;
       const lines = $("input-url").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
       const valid = lines.filter((u) => /^(https?|ftps?):\/\//i.test(u));
       if (!valid.length) {
@@ -1387,6 +1654,9 @@
         return;
       }
       $("url-error").classList.add("hidden");
+      isSubmittingAdd = true;
+      const submitBtn = $("btn-submit-add");
+      if (submitBtn) submitBtn.disabled = true;
 
       const filename = $("input-filename").value.trim();
       const saveDir = $("input-save-dir").value.trim();
@@ -1448,6 +1718,9 @@
         renderAll();
       } catch (err) {
         showToast(err.message, "danger");
+      } finally {
+        isSubmittingAdd = false;
+        if (submitBtn) submitBtn.disabled = false;
       }
     }
 
@@ -1512,6 +1785,7 @@
             show_file_info_dialog: $("set-confirm-sheet").checked,
             start_with_windows: $("set-start-windows").checked,
             show_mini_download_popup: $("set-mini-popup").checked,
+            clipboard_monitoring: $("set-clipboard-monitor") ? $("set-clipboard-monitor").checked : true,
           }),
         });
         if (res.settings) Object.assign(state.settings, res.settings);
@@ -1624,15 +1898,32 @@
 
     $("btn-cancel-delete").addEventListener("click", closeDeleteModal);
     $("btn-confirm-delete").addEventListener("click", async () => {
-      const id = state.deleteTargetId;
+      const ids = state.deleteTargetIds.length ? [...state.deleteTargetIds] : (state.deleteTargetId ? [state.deleteTargetId] : []);
       const delDisk = $("delete-from-disk").checked;
+      if (!ids.length) { closeDeleteModal(); return; }
       try {
-        await api(`/api/downloads/${id}?delete_file=${delDisk ? "true" : "false"}`, { method: "DELETE" });
-        state.downloads.delete(id);
-        if (state.selectedId === id) state.selectedId = sortedDownloads()[0]?.id || null;
-        closeDeleteModal();
-        renderAll();
-        showToast("Download removed");
+        if (ids.length === 1) {
+          await api(`/api/downloads/${ids[0]}?delete_file=${delDisk ? "true" : "false"}`, { method: "DELETE" });
+          state.downloads.delete(ids[0]);
+          state.selectedIds.delete(ids[0]);
+          if (state.selectedId === ids[0]) state.selectedId = sortedDownloads()[0]?.id || null;
+          closeDeleteModal();
+          renderAll();
+          showToast("Download removed");
+        } else {
+          const res = await api("/api/downloads/bulk-delete", {
+            method: "POST",
+            body: JSON.stringify({ ids, delete_files: delDisk }),
+          });
+          ids.forEach((id) => {
+            state.downloads.delete(id);
+            state.selectedIds.delete(id);
+          });
+          if (ids.includes(state.selectedId)) state.selectedId = sortedDownloads()[0]?.id || null;
+          closeDeleteModal();
+          renderAll();
+          showToast(`Removed ${res.removed ?? ids.length} downloads`);
+        }
       } catch (err) {
         showToast(err.message, "danger");
       }
@@ -1658,15 +1949,21 @@
       }
     });
 
-    // Global keyboard shortcuts
+    // Global keyboard shortcuts & modal Tab/Enter focus engine
     window.addEventListener("keydown", (e) => {
+      const openModal = document.querySelector(".modal-backdrop:not(.hidden)");
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         openCmd();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
         e.preventDefault();
         openAddModal();
-      } else if (e.key === "Escape") {
+        return;
+      }
+      if (e.key === "Escape") {
         closeCmd();
         closeAddModal();
         closeThemeModal();
@@ -1675,7 +1972,92 @@
         closePropsModal();
         closeDeleteModal();
         $("ext-popover").classList.add("hidden");
+        return;
       }
+
+      if (openModal) {
+        // Strict Tab / Shift+Tab focus trap inside active modal
+        if (e.key === "Tab") {
+          const focusable = Array.from(
+            openModal.querySelectorAll(
+              'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), a[href]:not([tabindex="-1"])'
+            )
+          ).filter((el) => el.offsetParent !== null);
+          if (focusable.length) {
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (!openModal.contains(document.activeElement)) {
+              e.preventDefault();
+              (e.shiftKey ? last : first).focus();
+            } else if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault();
+              last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
+          return;
+        }
+        // Enter submits Add or Delete modal cleanly from any field
+        if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+          const active = document.activeElement;
+          const tag = (active?.tagName || "").toLowerCase();
+          if (openModal.id === "modal-add" && (tag === "input" || tag === "select" || tag === "textarea")) {
+            e.preventDefault();
+            e.stopPropagation();
+            submitAddForm(true);
+            return;
+          }
+          if (openModal.id === "modal-delete" && active?.id !== "btn-cancel-delete") {
+            e.preventDefault();
+            e.stopPropagation();
+            $("btn-confirm-delete")?.click();
+            return;
+          }
+        }
+        return;
+      }
+
+      // Main-workspace shortcuts when not typing in a text field (checkboxes still allow Delete/Ctrl+A)
+      const activeEl = document.activeElement;
+      const activeTag = (activeEl?.tagName || "").toLowerCase();
+      const activeType = (activeEl?.type || "").toLowerCase();
+      const isTyping =
+        (activeTag === "input" && !["checkbox", "radio", "button"].includes(activeType))
+        || activeTag === "textarea"
+        || activeTag === "select"
+        || Boolean(activeEl?.isContentEditable);
+      if (isTyping) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+        const visible = getFilteredDownloads();
+        if (visible.length) {
+          e.preventDefault();
+          visible.forEach((d) => state.selectedIds.add(d.id));
+          renderDownloads();
+        }
+      } else if (e.key === "Delete") {
+        const targets = state.selectedIds.size ? Array.from(state.selectedIds) : (state.selectedId ? [state.selectedId] : []);
+        if (targets.length) {
+          e.preventDefault();
+          openBulkDeleteModal(targets);
+        }
+      } else if (e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        openAddModal();
+      } else if (e.key === "Enter" && activeTag !== "button" && activeTag !== "a") {
+        const banner = $("clipboard-banner");
+        if (banner && !banner.classList.contains("hidden") && state.lastSeenClipboardUrl) {
+          e.preventDefault();
+          banner.classList.add("hidden");
+          openAddModal(state.lastSeenClipboardUrl);
+        }
+      }
+    });
+
+    window.addEventListener("focus", () => {
+      checkClipboardOnFocus();
     });
 
     // Click backdrop to close modals
@@ -1718,6 +2100,7 @@
       refreshDiskSpace();
       setInterval(refreshDiskSpace, 30000);
       connectWebSocket();
+      setTimeout(checkClipboardOnFocus, 350);
 
       // Check cached startup update result cleanly without forcing external request if disabled
       api("/api/updates/check?force=0").then((u) => {

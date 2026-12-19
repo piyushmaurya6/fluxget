@@ -324,6 +324,16 @@ class DownloadManager:
         if scheme not in ("http", "https", "ftp", "ftps"):
             raise ValueError(f"Unsupported URL scheme: {scheme or 'none'}")
 
+        if confirm_dialog:
+            now_ts = time.time()
+            for existing in self.list_downloads():
+                if (
+                    existing.status == "pending_confirm"
+                    and existing.url == clean_url
+                    and (now_ts - float(existing.created_at or 0)) <= 5.0
+                ):
+                    return existing
+
         resolved_stream_type = self.detect_stream_type(clean_url, mime_type=mime_type, explicit=stream_type)
         resolved_name = infer_filename(
             clean_url,
@@ -739,6 +749,59 @@ class DownloadManager:
         await self.dispatch_queues()
         return True
 
+    async def bulk_delete(self, download_ids: List[str], delete_files: bool = False) -> int:
+        removed = 0
+        seen: set[str] = set()
+        for raw_id in download_ids or []:
+            dl_id = str(raw_id or "").strip()
+            if not dl_id or dl_id in seen:
+                continue
+            seen.add(dl_id)
+            try:
+                ok = await self.delete_download(dl_id, delete_file=delete_files)
+                if ok:
+                    removed += 1
+            except KeyError:
+                continue
+        return removed
+
+    async def bulk_action(self, download_ids: List[str], action: str) -> List[DownloadRecord]:
+        act = str(action or "").strip().lower()
+        results: List[DownloadRecord] = []
+        seen: set[str] = set()
+        for raw_id in download_ids or []:
+            dl_id = str(raw_id or "").strip()
+            if not dl_id or dl_id in seen:
+                continue
+            seen.add(dl_id)
+            dl = self.get_download(dl_id)
+            if dl is None:
+                continue
+            try:
+                if act == "pause":
+                    if dl.status in ACTIVE_STATUSES or dl.status == "queued":
+                        results.append(await self.pause_download(dl_id))
+                elif act == "resume":
+                    if dl.status in ("paused", "queued"):
+                        results.append(await self.resume_download(dl_id))
+                elif act == "retry":
+                    if dl.status in ("error", "expired", "paused"):
+                        results.append(await self.retry_download(dl_id))
+                elif act == "confirm":
+                    if dl.status == "pending_confirm":
+                        results.append(await self.confirm_download(dl_id, start_now=True))
+            except (KeyError, ValueError):
+                continue
+        return results
+
+    async def clear_failed(self) -> int:
+        targets = [
+            d.id
+            for d in self.list_downloads()
+            if d.status in ("error", "expired", "pending_confirm")
+        ]
+        return await self.bulk_delete(targets, delete_files=False)
+
     async def refresh_url(
         self,
         download_id: str,
@@ -923,6 +986,8 @@ class DownloadManager:
                         self._emit_ui_event("complete", latest)
                     if latest.status == "completed" and getattr(self.cfg, "show_mini_download_popup", True):
                         self._emit_ui_event("mini_complete", latest)
+                    if latest.status in ("error", "expired") and getattr(self.cfg, "show_mini_download_popup", True):
+                        self._emit_ui_event("mini_error", latest)
                 if not self._stop_event.is_set():
                     asyncio.create_task(self.dispatch_queues())
 

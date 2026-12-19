@@ -211,7 +211,7 @@ class FluxConfig:
     skip_dialog_categories: List[str] = field(default_factory=list)
     sound_on_complete: bool = True
     min_capture_size_kb: int = 256
-    clipboard_monitoring: bool = False
+    clipboard_monitoring: bool = True
     close_to_tray: bool = True
     proxy_mode: str = "system"  # none | system | manual
     proxy_url: str = ""

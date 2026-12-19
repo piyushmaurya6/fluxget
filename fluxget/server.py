@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from . import __version__
 from .manager import DownloadManager
 from .media_parser import DRMProtectedStreamError
-from .runtime import get_app_dir, get_resource_path, is_frozen
+from .runtime import get_app_dir, get_resource_path, get_windows_clipboard_text, is_frozen
 
 
 class DownloadCreateRequest(BaseModel):
@@ -73,6 +73,16 @@ class BatchDownloadRequest(BaseModel):
     category: str = ""
     collision_policy: str = ""
     auto_start: bool = True
+
+
+class BulkDeleteRequest(BaseModel):
+    ids: List[str] = Field(default_factory=list)
+    delete_files: bool = False
+
+
+class BulkActionRequest(BaseModel):
+    ids: List[str] = Field(default_factory=list)
+    action: str = ""
 
 
 class RefreshUrlRequest(BaseModel):
@@ -352,6 +362,24 @@ def create_app(
     async def clear_completed_downloads() -> Dict[str, Any]:
         count = await manager.clear_completed()
         return {"ok": True, "removed": count}
+
+    @app.post("/api/downloads/clear-failed", dependencies=[Depends(require_auth)])
+    async def clear_failed_downloads() -> Dict[str, Any]:
+        count = await manager.clear_failed()
+        return {"ok": True, "removed": count}
+
+    @app.post("/api/downloads/bulk-delete", dependencies=[Depends(require_auth)])
+    async def bulk_delete_downloads(payload: BulkDeleteRequest) -> Dict[str, Any]:
+        removed = await manager.bulk_delete(payload.ids, delete_files=payload.delete_files)
+        return {"ok": True, "removed": removed}
+
+    @app.post("/api/downloads/bulk-action", dependencies=[Depends(require_auth)])
+    async def bulk_action_downloads(payload: BulkActionRequest) -> Dict[str, Any]:
+        act = (payload.action or "").strip().lower()
+        if act not in ("pause", "resume", "retry", "confirm"):
+            raise HTTPException(status_code=400, detail="Unsupported bulk action")
+        updated = await manager.bulk_action(payload.ids, act)
+        return {"ok": True, "count": len(updated), "downloads": [d.to_dict() for d in updated]}
 
     @app.post("/api/downloads/{download_id}/refresh-url", dependencies=[Depends(require_auth)])
     async def refresh_download_url(download_id: str, payload: RefreshUrlRequest) -> Dict[str, Any]:
@@ -771,6 +799,11 @@ def create_app(
         if sys.platform == "win32":
             os.startfile(str(ext_dir))  # type: ignore[attr-defined]
         return {"ok": True, "path": str(ext_dir)}
+
+    @app.get("/api/native/clipboard", dependencies=[Depends(require_auth)])
+    async def native_get_clipboard() -> Dict[str, Any]:
+        text = await asyncio.to_thread(get_windows_clipboard_text)
+        return {"text": text}
 
     @app.post("/api/native/pick-folder", dependencies=[Depends(require_auth)])
     async def native_pick_folder(body: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:

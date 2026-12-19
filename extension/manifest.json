@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FluxGet Integration",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Multi-connection download acceleration, media stream detector, and batch link grabber for FluxGet.",
   "options_page": "options.html",
   "commands": {

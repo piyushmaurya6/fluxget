@@ -60,6 +60,36 @@ def test_extension_manifest_and_js_syntax():
         res = subprocess.run(["node", "--check", str(js_file)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         assert res.returncode == 0, f"node --check failed on {js_file}: {res.stderr.decode()}"
 
+    # Verify isLiveNewBrowserDownload rejects historical/completed/IDM replay downloads
+    bg_path = str(ext_dir / "background.js").replace("\\", "\\\\")
+    node_test = f"""
+const fs = require("fs");
+const src = fs.readFileSync("{bg_path}", "utf8");
+const m = src.match(/const WORKER_STARTED_AT_MS[\\s\\S]*?const LIVE_DOWNLOAD_MAX_AGE_MS = \\d+;/);
+const fn = src.match(/function isLiveNewBrowserDownload\\([\\s\\S]*?\\n\\}}/);
+if (!m || !fn) {{ console.error("Missing guard"); process.exit(1); }}
+const chrome = {{ runtime: {{ id: "testext" }} }};
+const evalFn = new Function("chrome", m[0] + "\\n" + fn[0] + "\\nreturn isLiveNewBrowserDownload;");
+const isLive = evalFn(chrome);
+const now = Date.now();
+const checks = [
+  [!isLive({{ state: "complete", startTime: new Date(now).toISOString() }}, now, now), "reject complete"],
+  [!isLive({{ state: "interrupted", startTime: new Date(now).toISOString() }}, now, now), "reject interrupted"],
+  [!isLive({{ state: "in_progress", endTime: new Date(now).toISOString(), startTime: new Date(now).toISOString() }}, now, now), "reject endTime"],
+  [!isLive({{ state: "in_progress", error: "USER_CANCELED", startTime: new Date(now).toISOString() }}, now, now), "reject error"],
+  [!isLive({{ state: "in_progress", startTime: new Date(now - 60000).toISOString() }}, now, now), "reject old startTime"],
+  [!isLive({{ state: "in_progress", startTime: new Date(now - 10000).toISOString() }}, now, now), "reject before worker start"],
+  [!isLive({{ state: "in_progress", byExtensionId: "otherext", startTime: new Date(now).toISOString() }}, now, now), "reject other extension"],
+  [isLive({{ state: "in_progress", startTime: new Date(now).toISOString() }}, now, now), "accept fresh in_progress"],
+];
+for (const [ok, label] of checks) {{
+  if (!ok) {{ console.error("FAILED:", label); process.exit(2); }}
+}}
+console.log("OK", checks.length);
+"""
+    r = subprocess.run(["node", "-e", node_test], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    assert r.returncode == 0, f"isLiveNewBrowserDownload check failed: {r.stderr} {r.stdout}"
+
 
 @pytest.mark.asyncio
 async def test_native_messaging_and_ws_ui_integration(tmp_path, monkeypatch):
